@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test against a deployed URL. Usage: scripts/smoke.sh https://daily-smile-app.<sub>.workers.dev
+# Smoke test against a deployed URL. Usage: scripts/smoke.sh https://daily-smile-for-me.<sub>.workers.dev
 set -euo pipefail
 base="${1:?url}"
 fail=0
