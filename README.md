@@ -14,7 +14,7 @@ npm run verify                 # typecheck + unit test + build + e2e (obbligator
 ## Deploy su Cloudflare (automatico da GitHub Actions, gratuito)
 
 Il job `deploy` in `.github/workflows/ci.yml` parte dopo che `npm run verify` è verde, solo sui push in questo repo:
-- push su `main` → **produzione** (`https://daily-smile.<tuo-sottodominio>.workers.dev`);
+- push su `main` → **produzione** (`https://daily-smile-app.<tuo-sottodominio>.workers.dev`);
 - push su un altro branch → **anteprima** con un suo URL, la produzione non cambia;
 - il primo deploy crea il Worker e genera le chiavi VAPID dentro il runner, salvandole come segreti del Worker (nessuno le vede).
 
