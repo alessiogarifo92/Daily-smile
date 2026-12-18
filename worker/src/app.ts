@@ -138,6 +138,8 @@ export async function sendDue(env: Env, now = Date.now(), send: Sender = webPush
       status = 0;
     }
     const ok = status >= 200 && status < 300;
+    // Visible in Workers logs: tells a bad VAPID key (403) from a dead subscription (404/410).
+    if (!ok) console.log('push not delivered', JSON.stringify({ status, host: new URL(row.endpoint).host }));
     // Server-side trouble (429, 5xx) is not the subscription's fault; everything else counts against it.
     const transient = status === 429 || status >= 500;
     const failures = ok || transient ? 0 : (row.failures ?? 0) + 1;
