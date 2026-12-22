@@ -7,7 +7,7 @@ import { messageFor } from '../../shared/messages';
 import { formatTime, parseTime } from '../../shared/schedule';
 import { greetingForHour, isDark, resolvePhase, type ThemeMode } from '../../shared/theme';
 import { createBouquet2DView } from './bouquet2d';
-import { canDrawSprites } from './sprites';
+import { SPRITE_STYLES, canDrawSprites, type SpriteStyle } from './sprites';
 import type { BouquetView } from './view';
 import { flowerIcon } from './flowerIcons';
 import { loadPreferences, savePreferences, type FlowerStyle, type Preferences } from './prefs';
@@ -26,8 +26,8 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rom
 
 let prefs = loadPreferences(storage);
 let lang: Lang = resolveLang(prefs.lang, navigator.language);
-type Renderer = '2d' | '3d';
-let view: { kind: Renderer; view: BouquetView } | null = null;
+/** What is on the stage: a sprite style or the 3D view. */
+let view: { style: FlowerStyle; view: BouquetView } | null = null;
 let viewRequest = 0;
 let shownKey = '';
 /** Preferences changed while the Today tab was hidden: redraw it when it comes back. */
@@ -80,22 +80,38 @@ function renderToday(force = false): void {
   $('bouquet-desc').textContent = t(lang, 'bouquet.today', { d: description });
   $('stage').setAttribute('aria-label', t(lang, 'stage.aria', { d: description }));
   renderMeanings();
-  void showBouquet(bouquet);
+  $('view-oggi').dataset.style = prefs.style; // the stage has its own proportions in 3D
+  void showBouquet(bouquet, prefs.style);
 }
 
 /**
- * Realistic style draws pre-rendered sprites in 2D; a bouquet with a flower that has no sprite
- * yet, or the 3D style, uses the 3D view, whose code (three.js) is only downloaded then.
+ * Changes how the flowers are drawn, saves the choice and redraws: at once when today's bouquet is on
+ * screen, else when it comes back. Returns false when the browser cannot store the choice.
  */
-async function showBouquet(bouquet: Bouquet): Promise<void> {
-  const want: Renderer = prefs.style === 'realistico' && canDrawSprites(bouquet) ? '2d' : '3d';
-  if (view?.kind === want) return view.view.show(bouquet);
+function setFlowerStyle(style: FlowerStyle): boolean {
+  prefs = { ...prefs, style };
+  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) => (i.checked = i.value === style));
+  if (currentTab() === 'oggi') renderToday(true);
+  else todayStale = true;
+  return savePreferences(storage, prefs);
+}
+
+const isSpriteStyle = (style: FlowerStyle): style is SpriteStyle => (SPRITE_STYLES as readonly FlowerStyle[]).includes(style);
+
+/**
+ * The sprite styles draw pre-rendered flowers in 2D; a bouquet with a flower that has no sprite, or
+ * the 3D style, uses the 3D view, whose code (three.js) is only downloaded then.
+ */
+async function showBouquet(bouquet: Bouquet, style: FlowerStyle): Promise<void> {
+  const want: FlowerStyle = isSpriteStyle(style) && canDrawSprites(bouquet) ? style : '3d';
+  // Counted first: a view still loading for an earlier choice must not replace this one.
   const request = ++viewRequest;
+  if (view?.style === want) return view.view.show(bouquet);
   const stage = $('stage');
-  let kind = want;
-  let next = want === '2d' ? await createBouquet2DView(stage, bouquet) : null;
+  let shown = want;
+  let next = isSpriteStyle(want) ? await createBouquet2DView(stage, bouquet, want, [$('greeting'), $('today')]) : null;
   if (!next && request === viewRequest) {
-    kind = '3d';
+    shown = '3d';
     const { createBouquetView } = await import('./bouquet3d');
     if (request === viewRequest) {
       next = createBouquetView(stage);
@@ -104,8 +120,8 @@ async function showBouquet(bouquet: Bouquet): Promise<void> {
   }
   if (request !== viewRequest) return next?.dispose();
   view?.view.dispose();
-  view = next ? { kind, view: next } : null;
-  stage.dataset.renderer = next ? kind : 'none';
+  view = next ? { style: shown, view: next } : null;
+  stage.dataset.renderer = !next ? 'none' : isSpriteStyle(shown) ? '2d' : '3d';
   $('stage-fallback').hidden = next !== null;
   next?.setActive(currentTab() === 'oggi');
 }
@@ -278,7 +294,10 @@ function buildForm(): void {
     colorList.append(item);
   }
   $('realistic').addEventListener('change', commitPicks);
-  document.querySelectorAll<HTMLInputElement>('input[name="theme"], input[name="lang"], input[name="style"]').forEach((i) => i.addEventListener('change', commitPicks));
+  document.querySelectorAll<HTMLInputElement>('input[name="theme"], input[name="lang"]').forEach((i) => i.addEventListener('change', commitPicks));
+  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) =>
+    i.addEventListener('change', () => pickStatus(setFlowerStyle(i.value as FlowerStyle) ? 'status.autosaved' : 'status.notStored')),
+  );
 
   // Time: two numeric boxes (numeric keypad on phones, always 24h).
   const h = hoursBox();
@@ -338,8 +357,7 @@ function toggle<T>(set: Set<T>, id: T, input: HTMLInputElement, lastMsg: Message
 function commitPicks(): void {
   const theme = (document.querySelector<HTMLInputElement>('input[name="theme"]:checked')?.value ?? prefs.theme) as ThemeMode;
   const langSetting = (document.querySelector<HTMLInputElement>('input[name="lang"]:checked')?.value ?? prefs.lang) as LangSetting;
-  const style = (document.querySelector<HTMLInputElement>('input[name="style"]:checked')?.value ?? prefs.style) as FlowerStyle;
-  prefs = { ...prefs, flowers: [...draft.flowers], colors: [...draft.colors], realistic: $<HTMLInputElement>('realistic').checked, theme, lang: langSetting, style };
+  prefs = { ...prefs, flowers: [...draft.flowers], colors: [...draft.colors], realistic: $<HTMLInputElement>('realistic').checked, theme, lang: langSetting };
   const saved = savePreferences(storage, prefs);
   const nextLang = resolveLang(langSetting, navigator.language);
   if (nextLang !== lang) {

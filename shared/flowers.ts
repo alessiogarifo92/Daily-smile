@@ -153,7 +153,7 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-/** Paper colours of the bouquet wrap (rendered as sprites by scripts/blender/wrap.py). */
+/** Paper colours of the bouquet wrap in the 3D style; the 2D styles have their own paper. */
 export const WRAPS = ['#F3E6D3', '#E9DCEF', '#DCE8E0', '#F5DCD3'];
 
 /** Smallest ΔE between the paper and every flower: below it cream flowers vanish into cream paper. */

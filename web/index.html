@@ -14,7 +14,7 @@
 </head>
 <body>
   <div class="app" id="app">
-    <main id="view-oggi" class="view" aria-labelledby="greeting">
+    <main id="view-oggi" class="view" data-style="fotografico" aria-labelledby="greeting">
       <header class="top">
         <div class="brand" role="img" aria-label="Daily Smile">
           <svg class="brand-mark" width="40" height="40" viewBox="0 0 120 120" aria-hidden="true">
@@ -97,10 +97,11 @@
         <fieldset class="group">
           <legend class="kicker" data-i18n="prefs.style">Stile dei fiori</legend>
           <div class="segmented" id="style-list">
-            <label><input type="radio" name="style" value="realistico"><span data-i18n="style.realistico">Realistico</span></label>
-            <label><input type="radio" name="style" value="3d"><span data-i18n="style.3d">3D interattivo</span></label>
+            <label><input type="radio" name="style" value="fotografico"><span data-i18n="style.fotografico">Fotografico</span></label>
+            <label><input type="radio" name="style" value="acquerello"><span data-i18n="style.acquerello">Acquerello</span></label>
+            <label><input type="radio" name="style" value="3d"><span data-i18n="style.3d">3D</span></label>
           </div>
-          <p class="hint" data-i18n="prefs.styleHint">Realistico: fiori fotografici, più leggero. 3D: puoi ruotare il bouquet col dito.</p>
+          <p class="hint" data-i18n="prefs.styleHint">Fotografico: fiori come dal vivo, in carta kraft. Acquerello: inchiostro e colore, in carta crema. 3D: puoi ruotare il bouquet col dito.</p>
         </fieldset>
 
         <fieldset class="group">

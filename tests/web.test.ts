@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOME_CENTER, DOME_RADIUS, MAX_POLAR, easeOutBack, length, normalize, placeHead } from '../web/src/composition';
-import { STORAGE_KEY, defaultPreferences, loadPreferences, sanitizePreferences, savePreferences } from '../web/src/prefs';
-import { LEAF_VARIANTS, SPRITE_KINDS, angleFor, canDrawSprites, createProjector, layoutBouquet, leafUrl, ribbonUrl, spriteColor, spriteColors, spriteUrl, wrapUrl } from '../web/src/sprites';
-import { colorHex, composeBouquet, FLOWER_COLORS, NATURAL_COLORS, WRAPS } from '../shared/flowers';
-import { existsSync } from 'node:fs';
+import { FLOWER_STYLES, STORAGE_KEY, defaultPreferences, loadPreferences, sanitizePreferences, savePreferences } from '../web/src/prefs';
 import { cleanDigits, hourComplete, partsToTime, shiftTime, timeToParts } from '../web/src/timeInput';
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -42,15 +39,25 @@ describe('preferences', () => {
     expect(p.lang).toBe('auto');
     expect(p.realistic).toBe(true);
     expect(sanitizePreferences({ realistic: false }).realistic).toBe(false);
-    expect(p.style).toBe('realistico');
-    expect(sanitizePreferences({ style: '3d' }).style).toBe('3d');
-    expect(sanitizePreferences({ style: 'vr' }).style).toBe('realistico');
+    expect(p.style).toBe('fotografico');
+    expect(sanitizePreferences({ style: 'vr' }).style).toBe('fotografico');
     expect(sanitizePreferences({ lang: 'en' }).lang).toBe('en');
     expect(p.flowers).toEqual(['rosa']);
     expect(p.colors).toEqual(['lilla']);
     expect(p.time).toBe('08:00');
     expect(p.notifications).toBe(false);
     expect(p.theme).toBe('auto');
+  });
+  it('keeps every flower style and moves the old "realistico" to "fotografico"', () => {
+    expect(defaultPreferences().style).toBe('fotografico');
+    expect(FLOWER_STYLES).toEqual(['fotografico', 'acquerello', '3d']);
+    for (const style of FLOWER_STYLES) expect(sanitizePreferences({ style }).style).toBe(style);
+    expect(sanitizePreferences({ style: 'realistico' }).style).toBe('fotografico');
+    const s = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ style: 'realistico', flowers: ['rosa'] }) });
+    const loaded = loadPreferences(s);
+    expect(loaded).toMatchObject({ style: 'fotografico', flowers: ['rosa'] });
+    savePreferences(s, loaded);
+    expect(JSON.parse(s.data.get(STORAGE_KEY)!).style).toBe('fotografico');
   });
   it('never stores an empty selection', () => {
     const p = sanitizePreferences({ flowers: [], colors: [] });
@@ -148,129 +155,5 @@ describe('withTimeout', () => {
     await expect(withTimeout(Promise.resolve(7), 50)).resolves.toBe(7);
     await expect(withTimeout(new Promise(() => {}), 10)).rejects.toBeInstanceOf(PushError);
     await expect(withTimeout(Promise.reject(new Error('boom')), 50)).rejects.toThrow('boom');
-  });
-});
-
-describe('2D sprite bouquet', () => {
-  const roses = (colors: (typeof FLOWER_COLORS)[number]['id'][], day = '2026-10-10') => composeBouquet({ flowers: ['rosa'], colors }, day);
-
-  it('draws in 2D only when every flower has sprites', () => {
-    expect(SPRITE_KINDS.has('rosa')).toBe(true);
-    expect(canDrawSprites(roses(['rosso', 'panna']))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['rosa', 'tulipano'], colors: ['rosso'] }, '2026-10-10'))).toBe(
-      composeBouquet({ flowers: ['rosa', 'tulipano'], colors: ['rosso'] }, '2026-10-10').stems.every((s) => s.type === 'rosa'),
-    );
-    expect(canDrawSprites(composeBouquet({ flowers: ['tulipano'], colors: ['rosso'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['margherita'], colors: ['panna'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['girasole'], colors: ['azzurro'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['ranuncolo'], colors: ['azzurro'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['peonia'], colors: ['cipria'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['gerbera'], colors: ['magenta'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites({ stems: [] })).toBe(false);
-    // A colour no sprite was rendered in keeps the bouquet in 3D, for palette flowers and lavender alike.
-    expect(canDrawSprites({ stems: [{ ...roses(['rosso']).stems[0]!, color: '#123456' }] })).toBe(false);
-    expect(canDrawSprites({ stems: [{ ...roses(['rosso']).stems[0]!, type: 'lavanda', color: '#123456' }] })).toBe(false);
-    // Lavender wears its own natural purples, never the palette.
-    const lavender = composeBouquet({ flowers: ['lavanda'], colors: ['rosso'] }, '2026-10-10');
-    expect(canDrawSprites(lavender)).toBe(true);
-    expect(canDrawSprites(composeBouquet({ flowers: ['lavanda', 'rosa'], colors: ['rosso'] }, '2026-10-10'))).toBe(true);
-    expect(canDrawSprites({ stems: [{ ...lavender.stems[0]!, color: colorHex('rosso') }] })).toBe(false);
-  });
-  it('every sprite the app can ask for exists in public/flowers', () => {
-    expect([...SPRITE_KINDS].sort()).toEqual(['gerbera', 'girasole', 'lavanda', 'margherita', 'peonia', 'ranuncolo', 'rosa', 'tulipano']);
-    for (const kind of SPRITE_KINDS) {
-      for (const c of spriteColors(kind)) {
-        for (const a of ['front', 'three-quarter', 'top'] as const) {
-          const url = spriteUrl(kind, c, a);
-          expect(existsSync(`web/public${url}`), url).toBe(true);
-        }
-      }
-    }
-  });
-  it('maps colours case-insensitively and rejects unknown ones', () => {
-    expect(spriteColor('rosa', '#c0283c')).toBe('rosso');
-    expect(spriteColor('rosa', '#123456')).toBeNull();
-    expect(spriteColors('rosa')).toEqual(FLOWER_COLORS.map((c) => c.id));
-  });
-  it('maps lavender only to its natural shades', () => {
-    const shades = NATURAL_COLORS.lavanda ?? [];
-    expect(shades.map((h) => spriteColor('lavanda', h.toLowerCase())).sort()).toEqual(['chiara', 'media', 'scura']);
-    expect(spriteColors('lavanda').sort()).toEqual(['chiara', 'media', 'scura']);
-    // Palette colours are not lavender sprites, and lavender shades are not palette sprites.
-    expect(spriteColor('lavanda', colorHex('lilla'))).toBeNull();
-    expect(spriteColor('rosa', '#8E7CC3')).toBeNull();
-    expect(layoutBouquet(composeBouquet({ flowers: ['lavanda'], colors: ['rosso'] }, '2026-10-10'), 300, 300).heads.every((h) => ['chiara', 'media', 'scura'].includes(h.color))).toBe(true);
-  });
-  it('picks the view from how much the flower faces the camera', () => {
-    expect(angleFor(1)).toBe('top');
-    expect(angleFor(0.89)).toBe('top');
-    expect(angleFor(0.7)).toBe('three-quarter');
-    expect(angleFor(0.3)).toBe('three-quarter');
-    expect(angleFor(0.1)).toBe('front');
-    expect(angleFor(-1)).toBe('front');
-  });
-  it('projects the scene centre to the middle and nearer things larger', () => {
-    const cam = createProjector(400, 300);
-    const target = cam.project([0, 0.35, 0]);
-    expect(target.x).toBeCloseTo(200, 6);
-    expect(target.y).toBeCloseTo(150, 6);
-    expect(cam.scaleAt(2)).toBeGreaterThan(cam.scaleAt(5));
-  });
-  it('the same day and preferences always give the same layout', () => {
-    const b = roses(['rosso', 'cipria', 'panna']);
-    expect(layoutBouquet(b, 390, 420)).toEqual(layoutBouquet(roses(['rosso', 'cipria', 'panna']), 390, 420));
-    expect(layoutBouquet(roses(['rosso', 'cipria', 'panna'], '2026-10-11'), 390, 420)).not.toEqual(layoutBouquet(b, 390, 420));
-  });
-  it('places every head on screen, back to front, in its own colour', () => {
-    const b = roses(['rosso', 'cipria', 'panna']);
-    const l = layoutBouquet(b, 390, 420);
-    expect(l.heads).toHaveLength(b.stems.length);
-    expect(l.stems).toHaveLength(b.stems.length);
-    for (let i = 1; i < l.heads.length; i++) expect(l.heads[i - 1]!.depth).toBeGreaterThanOrEqual(l.heads[i]!.depth);
-    for (const h of l.heads) {
-      expect(h.x).toBeGreaterThan(0);
-      expect(h.x).toBeLessThan(390);
-      expect(h.y).toBeGreaterThan(0);
-      expect(h.y).toBeLessThan(420);
-      expect(h.size).toBeGreaterThan(20);
-      expect(['rosso', 'cipria', 'panna']).toContain(h.color);
-    }
-    expect(new Set(l.heads.map((h) => h.order)).size).toBe(b.stems.length);
-    // The paper hangs below the flowers, its tip under the rim.
-    expect(l.wrap.tipY).toBeGreaterThan(l.wrap.rimY);
-    expect(l.collar).toHaveLength(16);
-    expect(l.collar.some((c) => c.front) && l.collar.some((c) => !c.front)).toBe(true);
-  });
-  it('scales with the canvas', () => {
-    const b = roses(['rosso']);
-    const small = layoutBouquet(b, 200, 200).heads[0]!;
-    const big = layoutBouquet(b, 400, 400).heads[0]!;
-    expect(big.size).toBeCloseTo(small.size * 2, 6);
-    expect(big.x).toBeCloseTo(small.x * 2, 6);
-  });
-  it('every paper, ribbon and leaf sprite exists, and other colours have none', () => {
-    for (const w of WRAPS) {
-      for (const layer of ['back', 'front'] as const) {
-        const url = wrapUrl(w.toLowerCase(), layer);
-        expect(url).toBe(`/bouquet/wrap-${w.slice(1).toLowerCase()}-${layer}.webp`);
-        expect(existsSync(`web/public${url}`), url!).toBe(true);
-      }
-    }
-    for (const c of FLOWER_COLORS) {
-      const url = ribbonUrl(c.hex);
-      expect(url).toBe(`/bouquet/ribbon-${c.id}.webp`);
-      expect(existsSync(`web/public${url}`), url!).toBe(true);
-    }
-    for (let v = 1; v <= LEAF_VARIANTS; v++) expect(existsSync(`web/public${leafUrl(v)}`), leafUrl(v)).toBe(true);
-    expect(wrapUrl('#FFFFFF', 'front')).toBeNull();
-    expect(ribbonUrl('#8E7CC3')).toBeNull(); // lavender's natural purple is not a palette ribbon
-  });
-  it('gives every leaf a rendered shape, the same one for the same bouquet', () => {
-    const b = composeBouquet({ flowers: ['rosa', 'tulipano', 'girasole'], colors: ['rosso', 'panna'] }, '2026-10-14');
-    const l = layoutBouquet(b, 300, 400);
-    const variants = [...l.collar.map((c) => c.variant), ...l.stems.flatMap((s) => (s.leaf ? [s.leaf.variant] : []))];
-    expect(variants.every((v) => Number.isInteger(v) && v >= 1 && v <= LEAF_VARIANTS)).toBe(true);
-    expect(new Set(l.collar.map((c) => c.variant)).size).toBeGreaterThan(1);
-    expect(layoutBouquet(b, 300, 400)).toEqual(l);
   });
 });

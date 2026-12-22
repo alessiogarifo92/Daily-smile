@@ -243,7 +243,7 @@ describe('i18n', () => {
   it('fills placeholders and leaves unknown ones visible', () => {
     expect(t('en', 'next.reminder', { t: '07:30' })).toBe('Reminder every day at 07:30');
     expect(t('it', 'next.reminder', { t: '08:00' })).toBe('Promemoria ogni giorno alle 08:00');
-    expect(t('en', 'stage.aria')).toBe('3D bouquet of {d}');
+    expect(t('en', 'stage.aria')).toBe('Bouquet of {d}');
   });
   it('joins lists in each language', () => {
     expect(joinList('en', ['a', 'b', 'c'])).toBe('a, b and c');

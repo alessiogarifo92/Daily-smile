@@ -1,8 +1,13 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { spritesVersion } from './scripts/sprites/version';
+
+const sprites = (style: string) => spritesVersion(fileURLToPath(new URL(`./web/public/sprites/${style}`, import.meta.url)));
 
 export default defineConfig({
   root: 'web',
   publicDir: 'public',
+  define: { __SPRITES_VERSION__: JSON.stringify({ fotografico: sprites('fotografico'), acquerello: sprites('acquerello') }) },
   build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 900 },
   test: {
     root: '.',

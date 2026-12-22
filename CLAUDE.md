@@ -14,10 +14,10 @@ Needed environment variables / connectors for this project: Worker secrets `VAPI
 
 ## Project: Daily Smile
 
-PWA (phone + browser) that every day shows a kind message and a procedurally generated 3D bouquet built from the user's flower/colour preferences, and sends a daily Web Push notification at the time the user picks.
+PWA (phone + browser) that every day shows a kind message and a procedurally generated bouquet (photo, watercolour or 3D style) built from the user's flower/colour preferences, and sends a daily Web Push notification at the time the user picks.
 
 - `shared/` — pure logic used by both sides: date keys per time zone, message of the day, bouquet composition (deterministic per day + preferences), notification scheduling (DST-aware), day-phase theme.
-- `web/` — Vite + TypeScript PWA, no framework. two renderers behind `view.ts`: `bouquet2d.ts` draws pre-rendered sprites (`web/public/flowers/` heads, `web/public/bouquet/` leaves, paper and ribbon; made by `scripts/blender/*.py`, needs `pip install bpy`) laid out by the pure `sprites.ts`; `bouquet3d.ts`/`flowers3d.ts` (three.js, loaded on demand) for the 3D style and for flowers without sprites yet (`SPRITE_KINDS`); `composition.ts`, `prefs.ts` are pure and unit-tested. Design: direction **B · Biglietto notturno** (https://claude.ai/artifact/3uE4FdQ9569TMbhCKq51TQ); tokens in `web/src/styles.css`.
+- `web/` — Vite + TypeScript PWA, no framework. Two renderers behind `view.ts`: `bouquet2d.ts` draws the photo and watercolour styles from pre-rendered sprites (`web/public/sprites/<style>/`, made by `scripts/sprites/`, see README "Flower sprites") laid out by the pure `sprites.ts`; `bouquet3d.ts`/`flowers3d.ts` (three.js, loaded on demand) for the 3D style and for stems without a sprite. `composition.ts`, `prefs.ts` are pure and unit-tested. Design: direction **B · Biglietto notturno** (https://claude.ai/artifact/3uE4FdQ9569TMbhCKq51TQ); tokens in `web/src/styles.css`.
 - `worker/` — Cloudflare Worker: `src/index.ts` is the entry and must export only the handler (workerd rejects other named exports); logic in `src/app.ts`. `/api/*` + static assets from `dist/`, D1 table `subscriptions`, cron every minute sends due pushes.
 - Decisions: `docs/decisions.md`.
 
