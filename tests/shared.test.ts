@@ -370,7 +370,7 @@ describe('message library', () => {
     });
     it(`${lang}: every quote is quoted and attributed, and all of them are in the rotation`, () => {
       expect(quotes.length).toBeGreaterThanOrEqual(25);
-      for (const q of quotes) expect(q, q).toMatch(/^[«“].+[»”] — [A-Z][\p{L}. ]+$/u);
+      for (const q of quotes) expect(q, q).toMatch(/^[«“].+[»”] — [A-Z][\p{L}. -]+$/u);
       for (const q of quotes) expect(list).toContain(q);
     });
   }
