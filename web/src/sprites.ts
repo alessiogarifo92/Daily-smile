@@ -47,9 +47,9 @@ export function canDrawSprites(bouquet: Pick<Bouquet, 'stems'>): boolean {
   return bouquet.stems.length > 0 && bouquet.stems.every((s) => SPRITE_KINDS.has(s.type) && spriteColor(s.type, s.color) !== null);
 }
 
-/** Address of a sprite with the fingerprint of its style: a repainted sprite gets a new address. */
-function address(style: SpriteStyle, name: string): string {
-  return `/sprites/${style}/${name}.webp?v=${__SPRITES_VERSION__[style]}`;
+/** Address of a sprite with the fingerprint of its folder: a repainted sprite gets a new address. */
+export function address(folder: SpriteStyle | 'thumbs', name: string): string {
+  return `/sprites/${folder}/${name}.webp?v=${__SPRITES_VERSION__[folder]}`;
 }
 export function headUrl(style: SpriteStyle, type: FlowerType, color: SpriteColor, variant: Variant): string {
   return address(style, `${type}-${color}-${variant}`);

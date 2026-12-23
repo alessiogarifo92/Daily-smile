@@ -13,7 +13,7 @@ function ring(n: number, rx: number, ry: number, dist: number, fill: string, tur
 const STEM = '<path d="M24 30 V46" stroke="var(--stem)" stroke-width="2.5" stroke-linecap="round"/>';
 const LEAF = '<path d="M24 40 C18 40 15 36 15 33 C20 33 23 36 24 40 Z" fill="var(--leaf)"/>';
 
-/** Small, flat glyph of each flower for the preference cards (decorative: the name is the label). */
+/** Small, flat glyph of each flower for the Flowers tab (decorative: the name is next to it). */
 const ICONS: Record<FlowerType, string> = {
   rosa:
     STEM + LEAF +

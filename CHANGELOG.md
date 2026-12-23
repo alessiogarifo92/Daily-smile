@@ -2,6 +2,17 @@
 
 One section per version (`X.Y.Z`: breaking change, new feature, fix), newest first. The release workflow publishes a section as the notes of its GitHub release.
 
+## 1.1.0
+
+### New in this version
+- The flower style is chosen in Preferences from a picture of the whole bouquet in each style, with one line about the chosen one.
+- The flower style now comes right above the favourite flowers, which change with it.
+- Your favourite flowers are picked from the app's own flowers, four to a row, drawn in the style you chose.
+- The version of the app is shown at the foot of Preferences.
+
+### Fixed
+- The focus of the keyboard is easier to see on flowers and styles.
+
 ## 1.0.0
 
 First numbered release of the app, which was already live.

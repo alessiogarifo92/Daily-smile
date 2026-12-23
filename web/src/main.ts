@@ -8,6 +8,7 @@ import { formatTime, parseTime } from '../../shared/schedule';
 import { greetingForHour, isDark, resolvePhase, type ThemeMode } from '../../shared/theme';
 import { createBouquet2DView } from './bouquet2d';
 import { SPRITE_STYLES, canDrawSprites, type SpriteStyle } from './sprites';
+import { flowerThumbUrl, styleThumbUrl } from './thumbs';
 import type { BouquetView } from './view';
 import { flowerIcon } from './flowerIcons';
 import { loadPreferences, savePreferences, type FlowerStyle, type Preferences } from './prefs';
@@ -53,6 +54,7 @@ function applyLanguage(): void {
     const caption = b.parentElement?.querySelector('.swatch-name');
     if (caption) caption.textContent = name;
   });
+  $('version').textContent = t(lang, 'prefs.version', { v: __APP_VERSION__ });
   renderPreview();
   renderMeanings();
   pushHint();
@@ -88,6 +90,32 @@ function renderToday(force = false): void {
 const styleInputs = () => document.querySelectorAll<HTMLInputElement>('input[name="style"], input[name="today-style"]');
 function showStyle(): void {
   styleInputs().forEach((i) => (i.checked = i.value === prefs.style));
+  const hint = $('style-hint');
+  hint.dataset.i18n = `styleHint.${prefs.style}` satisfies MessageKey;
+  hint.textContent = t(lang, `styleHint.${prefs.style}`);
+  if (currentTab() === 'preferenze') showPictures();
+}
+
+/** The pictures of Preferences, downloaded only once it is open: each style's bouquet, the flowers in the chosen style. */
+function showPictures(): void {
+  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) => showPicture(i, styleThumbUrl(i.value as FlowerStyle)));
+  document.querySelectorAll<HTMLInputElement>('input[name="flower"]').forEach((i) => showPicture(i, flowerThumbUrl(i.value as FlowerType, prefs.style)));
+}
+
+/** Puts a picture next to its control when it has arrived: until then, or if it never does, the one before it stays. */
+function showPicture(input: HTMLInputElement, url: string): void {
+  const slot = input.nextElementSibling as HTMLElement;
+  if (slot.dataset.picture === url) return;
+  slot.dataset.picture = url;
+  const img = new Image();
+  img.alt = ''; // the name under it is the label
+  img.onload = () => {
+    if (slot.dataset.picture === url) slot.replaceChildren(img);
+  };
+  img.onerror = () => {
+    if (slot.dataset.picture === url) delete slot.dataset.picture; // asked again the next time
+  };
+  img.src = url;
 }
 
 /**
@@ -284,7 +312,7 @@ function setTimeBoxes(value: string): void {
 function buildForm(): void {
   const flowerList = $('flower-list');
   for (const f of FLOWER_TYPES) {
-    // A card: a transparent checkbox covers it, so it stays a real, labelled form control.
+    // A picture and its name: a transparent checkbox covers them, so it stays a real, labelled form control.
     const label = document.createElement('label');
     label.className = 'flower-card';
     const input = document.createElement('input');
@@ -293,12 +321,11 @@ function buildForm(): void {
     input.value = f.id;
     input.className = 'card-input';
     input.addEventListener('change', () => toggle(draft.flowers, f.id, input, 'status.keepFlower'));
-    const icon = document.createElement('span');
-    icon.className = 'flower-icon';
-    icon.innerHTML = flowerIcon(f.id);
+    const picture = document.createElement('span');
+    picture.className = 'flower-pic'; // filled when Preferences is opened
     const text = document.createElement('span');
     text.className = 'flower-name';
-    label.append(input, icon, text);
+    label.append(input, picture, text);
     flowerList.append(label);
   }
   const colorList = $('color-list');
