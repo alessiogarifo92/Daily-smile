@@ -21,6 +21,9 @@ PWA (phone + browser) that every day shows a kind message and a procedurally gen
 - `worker/` — Cloudflare Worker: `src/index.ts` is the entry and must export only the handler (workerd rejects other named exports); logic in `src/app.ts`. `/api/*` + static assets from `dist/`, D1 table `subscriptions`, cron every minute sends due pushes.
 - Decisions: `docs/decisions.md`.
 
+## Versions and releases
+Semver in `package.json` (and the lockfile), one `## X.Y.Z` section per version in `CHANGELOG.md` (English): fix = Z, new feature = Y, breaking change = X. Every PR that changes the app bumps both, from `main` as it is at merge time. A merge to `main` deploys (`deploy` job of `ci.yml`); once that run is green, start `.github/workflows/release.yml` on `main` with `version` and `dry_run: true`, check the commit and the notes in its log, then run it again with `dry_run: false`: it creates the tag and the GitHub release `vX.Y.Z`. Never push a tag by hand. The app does not show its version yet: that is a visible change and needs the user's preview first.
+
 ## Verification (gate before every push)
 `npm run verify` = typecheck + unit tests with coverage thresholds + build + Playwright e2e. Run it and read its output before every push; CI runs the same command on every branch push and PR. The repo is public, so standard-runner Actions minutes are free; if it ever goes private again and CI cannot start for billing/minutes, follow `test-verification` § "Local verification is the push gate" (run locally, record the evidence on the PR, never disable the workflow).
 

@@ -55,6 +55,7 @@ for (const [phase, at] of [['mattina', PHASES.mattina], ['notte', PHASES.notte]]
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-phase', phase);
     const { chosen, other } = await page.locator('#style-switch').evaluate((el) => {
+      el.getAnimations({ subtree: true }).forEach((a) => a.finish()); // the chosen one's tint fades in
       const [on, off] = [el.querySelector('input:checked + span')!, el.querySelector('input:not(:checked) + span')!];
       return {
         chosen: [getComputedStyle(on).color, getComputedStyle(on, '::before').backgroundColor],
@@ -106,6 +107,8 @@ test('the tab bar: nearly solid at night, its buttons no wider than the column o
   await page.goto('/');
   const alpha = await page.locator('.tabs').evaluate((el) => Number(getComputedStyle(el).backgroundColor.match(/([\d.]+)\)$/)![1]));
   expect(alpha).toBeCloseTo(0.96);
+  // While the card slides in it is tilted, and its box wider than the column.
+  await page.locator('.card').evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
   for (const width of [1280, 460, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     const bounds = (selector: string) => page.locator(selector).evaluateAll((els) => {

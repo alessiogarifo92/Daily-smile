@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 test.use({ timezoneId: 'Europe/Rome', locale: 'it-IT' });
 // Every test except the English one below runs on an Italian phone.
@@ -163,9 +163,14 @@ test('flower style: photographic by default, watercolour and 3D on request, ever
   // (the 3D fallback for a stem without sprites is covered by the unit tests).
   await page.getByRole('link', { name: 'Preferenze' }).click();
   const sprites: string[] = [];
+  const downloading = new Set<Request>();
   page.on('request', (r) => {
-    if (r.url().includes('/sprites/')) sprites.push(new URL(r.url()).pathname + new URL(r.url()).search);
+    if (!r.url().includes('/sprites/')) return;
+    sprites.push(new URL(r.url()).pathname + new URL(r.url()).search);
+    downloading.add(r);
   });
+  page.on('requestfinished', (r) => downloading.delete(r));
+  page.on('requestfailed', (r) => downloading.delete(r));
   await page.locator('#style-list').getByText('Acquerello', { exact: true }).click();
   await page.getByRole('link', { name: 'Oggi' }).click();
   await expect(stage).toHaveAttribute('data-renderer', '2d');
@@ -178,9 +183,11 @@ test('flower style: photographic by default, watercolour and 3D on request, ever
   await page.getByLabel('Peonie', { exact: true }).check();
   await page.getByLabel('Rose', { exact: true }).uncheck();
   await page.getByRole('link', { name: 'Oggi' }).click();
+  // The stage was already in 2D: only the requests tell when the new flowers are being fetched.
+  await expect.poll(() => sprites.some((s) => s.includes('/peonia-') || s.includes('/gerbera-')), { message: 'sprites of the new flowers' }).toBe(true);
+  // Leaving now would cut their downloads short ('networkidle' fires once per page load, so it would not wait).
+  await expect.poll(() => downloading.size, { message: 'sprites still downloading' }).toBe(0);
   await expect(stage).toHaveAttribute('data-renderer', '2d', { timeout: 30_000 });
-  await page.waitForLoadState('networkidle'); // leaving now would cut the new sprites' downloads short
-  expect(sprites.some((s) => s.includes('/peonia-') || s.includes('/gerbera-')), 'sprites of the new flowers').toBe(true);
 });
 
 test('the control under the bouquet changes the style and agrees with Preferences', async ({ page }) => {
