@@ -232,8 +232,8 @@ body {
 
 .group { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* Flowers and styles are picked from their picture, straight on the page: the chosen ones stand larger, with a tick and a bold name. */
-.flower-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 4px; padding-top: 6px; }
-.style-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 6px; }
+.flower-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 4px; padding-top: 12px; }
+.style-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 12px; }
 .flower-card, .style-card {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-bottom: 4px;
   border-radius: 14px; color: var(--muted); font-size: 14px; text-align: center; cursor: pointer;
@@ -246,6 +246,8 @@ body {
 .flower-pic img, .style-pic img { display: block; width: 100%; height: 100%; pointer-events: none; transition: transform 0.2s var(--ease-out), opacity 0.15s; }
 /* The shadow also keeps the white daisy readable on cream. */
 .flower-pic img { transform: scale(0.8); opacity: 0.6; filter: saturate(0.8) drop-shadow(0 1px 2px rgb(42 36 64 / 0.4)); }
+/* On the dark backgrounds the fade above would make them look switched off. */
+:root:is([data-phase='sera'], [data-phase='notte']) .card-input:not(:checked) ~ .flower-pic img { opacity: 0.75; filter: saturate(0.95) drop-shadow(0 1px 2px rgb(0 0 0 / 0.3)); }
 .style-pic img { transform: scale(0.84); transform-origin: 50% 100%; }
 .card-input:checked ~ .flower-pic img { transform: none; opacity: 1; filter: drop-shadow(0 1px 2px rgb(42 36 64 / 0.28)); }
 .card-input:checked ~ .style-pic img { transform: none; filter: drop-shadow(0 4px 5px rgb(42 36 64 / 0.2)); }
@@ -262,7 +264,7 @@ body {
 :is(.flower-card, .style-card):has(input:focus-visible) { outline: 3px solid var(--ink); }
 .style-list + .hint { text-align: center; }
 /* Two of the longest names do not fit side by side on the narrowest phones. */
-@media (max-width: 350px) { .flower-list { column-gap: 0; } .flower-card { font-size: 12px; } }
+@media (max-width: 350px) { .flower-list { column-gap: 0; } .flower-card { font-size: 12px; } .flower-pic { width: 64px; } }
 .color-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding-top: 6px; }
 .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .swatch {
