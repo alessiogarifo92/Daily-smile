@@ -88,6 +88,16 @@
           <button class="primary" type="submit" data-i18n="prefs.save">Salva orario e notifica</button>
         </section>
 
+        <fieldset class="group" aria-describedby="style-hint">
+          <legend class="kicker" data-i18n="prefs.style">Stile dei fiori</legend>
+          <div id="style-list" class="style-list">
+            <label class="style-card"><input type="radio" name="style" value="fotografico" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.fotografico">Fotografico</span></label>
+            <label class="style-card"><input type="radio" name="style" value="acquerello" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.acquerello">Acquerello</span></label>
+            <label class="style-card"><input type="radio" name="style" value="3d" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.3d">3D</span></label>
+          </div>
+          <p id="style-hint" class="hint" data-i18n="styleHint.fotografico">Come dal vivo, in carta kraft.</p>
+        </fieldset>
+
         <fieldset class="group">
           <legend class="kicker" data-i18n="prefs.flowers">Fiori preferiti</legend>
           <div id="flower-list" class="flower-list"></div>
@@ -104,16 +114,6 @@
           <p id="prefs-preview" class="preview-text"></p>
           <p id="pick-status" class="status" role="status"></p>
         </section>
-
-        <fieldset class="group" aria-describedby="style-hint">
-          <legend class="kicker" data-i18n="prefs.style">Stile dei fiori</legend>
-          <div id="style-list" class="style-list">
-            <label class="style-card"><input type="radio" name="style" value="fotografico" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.fotografico">Fotografico</span></label>
-            <label class="style-card"><input type="radio" name="style" value="acquerello" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.acquerello">Acquerello</span></label>
-            <label class="style-card"><input type="radio" name="style" value="3d" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.3d">3D</span></label>
-          </div>
-          <p id="style-hint" class="hint" data-i18n="styleHint.fotografico">Come dal vivo, in carta kraft.</p>
-        </fieldset>
 
         <fieldset class="group">
           <legend class="kicker" data-i18n="prefs.background">Sfondo</legend>

@@ -6,6 +6,7 @@ One section per version (`X.Y.Z`: breaking change, new feature, fix), newest fir
 
 ### New in this version
 - The flower style is chosen in Preferences from a picture of the whole bouquet in each style, with one line about the chosen one.
+- The flower style now comes right above the favourite flowers, which change with it.
 - Your favourite flowers are picked from the app's own flowers, four to a row, drawn in the style you chose.
 - The version of the app is shown at the foot of Preferences.
 

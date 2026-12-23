@@ -78,6 +78,18 @@ test('the style is chosen from a picture of the whole bouquet, and the flowers f
   await expect(page.locator('#style-hint')).toHaveText('Un bouquet da girare con il dito.');
 });
 
+test('the style comes right above the flowers it changes, evenly spaced', async ({ page }) => {
+  await openPreferences(page);
+  const blocks = await page.locator('#prefs > :is(section, fieldset)').evaluateAll((els) => els.map((el) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return { title: el.querySelector('.kicker')?.textContent ?? el.className, top, bottom };
+  }));
+  // In the page, so for the keyboard and screen readers too, and on screen.
+  const order = ['Arriva ogni giorno alle', 'Stile dei fiori', 'Fiori preferiti', 'Colori', 'preview', 'Sfondo', 'Lingua'];
+  expect(blocks.map((b) => b.title)).toEqual(order);
+  expect(blocks.slice(1).map((b, i) => Math.round(b.top - blocks[i]!.bottom))).toEqual(order.slice(1).map(() => 22));
+});
+
 test('flowers are picked from their picture, four to a row', async ({ page }) => {
   await openPreferences(page, { flowers: ['rosa'] });
   const card = (name: string) => page.locator('.flower-card', { hasText: name });
@@ -113,10 +125,19 @@ test('flowers and styles are chosen with the keyboard, and the focus is easy to 
   });
   const seen = { style: 'solid', width: '3px', color: 'rgb(42, 36, 64)' }; // the ink of the text, by day
 
-  const rose = page.getByRole('checkbox', { name: 'Rose', exact: true });
+  // One stop for the styles, the arrows choose.
   await page.locator('#prefs button[type=submit]').focus();
   await page.keyboard.press('Tab');
-  await expect(rose).toBeFocused();
+  const style = (name: string) => page.locator('#style-list').getByRole('radio', { name, exact: true });
+  await expect(style('Fotografico')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(style('Acquerello')).toBeFocused();
+  await expect(style('Acquerello')).toBeChecked();
+  expect(await ring('.style-card')).toEqual(seen);
+
+  // Then the flowers, one by one.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: 'Rose', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   const tulips = page.getByRole('checkbox', { name: 'Tulipani', exact: true });
   await expect(tulips).toBeFocused();
@@ -126,15 +147,7 @@ test('flowers and styles are chosen with the keyboard, and the focus is easy to 
   await page.keyboard.press('Space');
   await expect(tulips).not.toBeChecked();
 
-  // One stop for the styles, the arrows choose.
   await page.getByLabel('Colori realistici').focus();
-  await page.keyboard.press('Tab');
-  const style = (name: string) => page.locator('#style-list').getByRole('radio', { name, exact: true });
-  await expect(style('Fotografico')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(style('Acquerello')).toBeFocused();
-  await expect(style('Acquerello')).toBeChecked();
-  expect(await ring('.style-card')).toEqual(seen);
   await page.keyboard.press('Tab');
   await expect(page.locator('#theme-list :focus')).toHaveCount(1);
 });
