@@ -49,11 +49,29 @@ for (const [phase, at] of Object.entries(PHASES)) {
   });
 }
 
+for (const [phase, at] of [['mattina', PHASES.mattina], ['notte', PHASES.notte]] as const) {
+  test(`the style control under the bouquet is readable in the ${phase}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(at));
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-phase', phase);
+    const { chosen, other } = await page.locator('#style-switch').evaluate((el) => {
+      const [on, off] = [el.querySelector('input:checked + span')!, el.querySelector('input:not(:checked) + span')!];
+      return {
+        chosen: [getComputedStyle(on).color, getComputedStyle(on, '::before').backgroundColor],
+        other: [getComputedStyle(off).color, getComputedStyle(el, '::before').backgroundColor],
+      };
+    });
+    expect(contrast(chosen[0]!, chosen[1]!), `chosen: ${chosen.join(' on ')}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(other[0]!, other[1]!), `other: ${other.join(' on ')}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(chosen[1]!, other[1]!), 'the chosen one stands out').toBeGreaterThanOrEqual(3);
+  });
+}
+
 test('controls are not text-selectable, the message is', async ({ page }) => {
   await page.clock.setFixedTime(new Date(PHASES.notte));
   await page.goto('/');
   const userSelect = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).userSelect);
-  for (const control of ['.tabs a', '#share', '.meaning-link']) expect(await userSelect(control), control).toBe('none');
+  for (const control of ['.tabs a', '#share', '.meaning-link', '.style-switch span']) expect(await userSelect(control), control).toBe('none');
   expect(await userSelect('#message')).not.toBe('none');
   expect(await page.locator('html').evaluate((el) => getComputedStyle(el).overscrollBehaviorY)).toBe('none');
   await page.goto('/#/preferenze');

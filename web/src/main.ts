@@ -80,8 +80,14 @@ function renderToday(force = false): void {
   $('bouquet-desc').textContent = t(lang, 'bouquet.today', { d: description });
   $('stage').setAttribute('aria-label', t(lang, 'stage.aria', { d: description }));
   renderMeanings();
-  $('view-oggi').dataset.style = prefs.style; // the stage has its own proportions in 3D
+  $('view-oggi').dataset.style = prefs.style;
   void showBouquet(bouquet, prefs.style);
+}
+
+/** The two controls for the style, on Today and in Preferences, always say the same. */
+const styleInputs = () => document.querySelectorAll<HTMLInputElement>('input[name="style"], input[name="today-style"]');
+function showStyle(): void {
+  styleInputs().forEach((i) => (i.checked = i.value === prefs.style));
 }
 
 /**
@@ -90,7 +96,7 @@ function renderToday(force = false): void {
  */
 function setFlowerStyle(style: FlowerStyle): boolean {
   prefs = { ...prefs, style };
-  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) => (i.checked = i.value === style));
+  showStyle();
   if (currentTab() === 'oggi') renderToday(true);
   else todayStale = true;
   return savePreferences(storage, prefs);
@@ -114,7 +120,7 @@ async function showBouquet(bouquet: Bouquet, style: FlowerStyle): Promise<void> 
     shown = '3d';
     const { createBouquetView } = await import('./bouquet3d');
     if (request === viewRequest) {
-      next = createBouquetView(stage);
+      next = createBouquetView(stage, [$('greeting'), $('today')]);
       next?.show(bouquet);
     }
   }
@@ -295,7 +301,7 @@ function buildForm(): void {
   }
   $('realistic').addEventListener('change', commitPicks);
   document.querySelectorAll<HTMLInputElement>('input[name="theme"], input[name="lang"]').forEach((i) => i.addEventListener('change', commitPicks));
-  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) =>
+  styleInputs().forEach((i) =>
     i.addEventListener('change', () => pickStatus(setFlowerStyle(i.value as FlowerStyle) ? 'status.autosaved' : 'status.notStored')),
   );
 
@@ -390,7 +396,7 @@ function fillForm(): void {
   $<HTMLInputElement>('realistic').checked = prefs.realistic;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = i.value === prefs.theme));
   document.querySelectorAll<HTMLInputElement>('input[name="lang"]').forEach((i) => (i.checked = i.value === prefs.lang));
-  document.querySelectorAll<HTMLInputElement>('input[name="style"]').forEach((i) => (i.checked = i.value === prefs.style));
+  showStyle();
   status(null);
   pickStatus(null);
   renderPreview();
@@ -434,6 +440,7 @@ async function submit(): Promise<void> {
 buildForm();
 applyLanguage();
 applyTheme(prefs.theme);
+showStyle();
 renderToday(true);
 route();
 window.addEventListener('hashchange', route);

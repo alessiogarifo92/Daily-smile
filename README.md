@@ -13,7 +13,7 @@ npm run verify                 # typecheck + unit test + build + e2e (obbligator
 
 ## Flower sprites
 
-The *Fotografico* and *Acquerello* styles draw pre-rendered sprites from `web/public/sprites/<style>/`. Both come from the same procedural flowers in `scripts/sprites/geometry.mjs`; variants, sizes and colours are listed in `catalogue.mjs` and `names.mjs`. They are committed: run the generators only after changing a flower, a colour or a variant. `--only` takes a regular expression on the sprite's name.
+The *Fotografico* and *Acquerello* styles draw pre-rendered sprites from `web/public/sprites/<style>/`. Both come from the same procedural flowers in `scripts/sprites/geometry.mjs`, which the *3D* style also builds in the browser (with the `lite` option, that sprites do not use): a change there shows in all three; variants, sizes and colours are listed in `catalogue.mjs` and `names.mjs`. They are committed: run the generators only after changing a flower, a colour or a variant. `--only` takes a regular expression on the sprite's name.
 
 ```bash
 cd /path/to/Daily-smile        # the folder of your clone

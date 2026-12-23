@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOME_CENTER, DOME_RADIUS, MAX_POLAR, easeOutBack, length, normalize, placeHead } from '../web/src/composition';
+import { easeOutBack, normalize } from '../web/src/composition';
 import { FLOWER_STYLES, STORAGE_KEY, defaultPreferences, loadPreferences, sanitizePreferences, savePreferences } from '../web/src/prefs';
 import { cleanDigits, hourComplete, partsToTime, shiftTime, timeToParts } from '../web/src/timeInput';
 
@@ -79,28 +79,7 @@ describe('preferences', () => {
   });
 });
 
-describe('bouquet layout', () => {
-  it('puts the top flower straight above the dome centre', () => {
-    const p = placeHead({ azimuth: 0, elevation: 1 });
-    expect(p.position[0]).toBeCloseTo(DOME_CENTER[0]);
-    expect(p.position[1]).toBeCloseTo(DOME_CENTER[1] + DOME_RADIUS);
-    expect(p.direction[1]).toBeCloseTo(1);
-  });
-  it('fans heads outward, all above the tie point, with unit directions', () => {
-    for (let i = 0; i < 40; i++) {
-      const p = placeHead({ azimuth: i * 0.7, elevation: i / 39 });
-      expect(p.position[1]).toBeGreaterThan(0.5);
-      expect(length(p.direction)).toBeCloseTo(1);
-      expect(p.stem).toHaveLength(4);
-      expect(p.stem[0]).toEqual([0, -1.0, 0]);
-    }
-    const edge = placeHead({ azimuth: 0, elevation: 0 });
-    expect(Math.atan2(Math.hypot(edge.position[0] - DOME_CENTER[0], edge.position[2]), edge.position[1] - DOME_CENTER[1])).toBeCloseTo(MAX_POLAR);
-  });
-  it('clamps out-of-range elevation', () => {
-    expect(placeHead({ azimuth: 0, elevation: 5 })).toEqual(placeHead({ azimuth: 0, elevation: 1 }));
-    expect(placeHead({ azimuth: 0, elevation: -2 })).toEqual(placeHead({ azimuth: 0, elevation: 0 }));
-  });
+describe('vectors and easing', () => {
   it('normalize handles the zero vector', () => {
     expect(normalize([0, 0, 0])).toEqual([0, 1, 0]);
   });

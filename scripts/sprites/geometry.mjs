@@ -1,5 +1,7 @@
-// Procedural flowers, sprigs, paper and ribbon, shared by both sprite styles: Blender renders these
-// meshes (photo/), the ink-and-watercolour painter draws over them (watercolour/).
+// Procedural flowers, sprigs, paper and ribbon, shared by all the flower styles: Blender renders these
+// meshes (photo/), the ink-and-watercolour painter draws over them (watercolour/) and the app's 3D
+// style builds them on the phone (web/src/flowerMesh.ts), with fewer triangles: a low `q` and `lite`.
+// Types for the app are in geometry.d.mts.
 // Y is up and a flower head has a radius of about 1. A mesh holds, per vertex:
 //   pos  x, y, z
 //   mix  how much of the petal palette it wears: [base, body, edge, heart] (zeros on tinted parts)
@@ -212,11 +214,11 @@ export function tube(m, pts, rad, part = 'stem', seg = 7) {
 }
 
 /** Dome of florets in a sunflower spiral; `partAt(s)` names them from the centre (0) to the rim (1). */
-function dome(m, { count, radius, height, y0, size, partAt, r, len = 1.6 }) {
+function dome(m, { count, radius, height, y0, size, partAt, r, len = 1.6, lite = false }) {
   // A closed cap below, with a skirt down to the petals: no gap shows what is behind the flower.
   const { start, id } = begin(m, partAt(0.6));
-  const NU = 28;
-  const NV = 8;
+  const NU = lite ? 18 : 28;
+  const NV = lite ? 5 : 8;
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
     const s = j === 0 ? 1 : 1 - (j - 1) / (NV - 1);
     const y = j === 0 ? y0 - 0.22 : y0 + height * (1 - s * s) - 0.03;
@@ -229,13 +231,14 @@ function dome(m, { count, radius, height, y0, size, partAt, r, len = 1.6 }) {
     const a = i * GOLDEN;
     const normal = [Math.cos(a) * s * height * 1.6, radius, Math.sin(a) * s * height * 1.6];
     const k = size * (0.8 + 0.35 * s) * (0.9 + 0.2 * r());
-    bud(m, [Math.cos(a) * s * radius, y0 + height * (1 - s * s) - k * 0.4, Math.sin(a) * s * radius], normal, k * len, k * 0.62, partAt(s), r(), 1, 5, 3);
+    bud(m, [Math.cos(a) * s * radius, y0 + height * (1 - s * s) - k * 0.4, Math.sin(a) * s * radius], normal, k * len, k * 0.62, partAt(s), r(), 1, lite ? 4 : 5, lite ? 2 : 3);
   }
 }
 
 // ---- flowers -------------------------------------------------------------------------------------
 // Every flower: (seed, open 0 bud .. 1 blown, q mesh density, options) -> mesh.
-// `sparse` leaves out petals that ink outlines would turn into a scribble.
+// `sparse` leaves out petals that ink outlines would turn into a scribble; `lite` simplifies the small
+// parts (stamens, florets, buds) that `q` does not reach, for drawing in real time.
 
 function rose(seed, open, q) {
   const m = newMesh();
@@ -285,7 +288,7 @@ function ranunculus(seed, open, q, { sparse = false } = {}) {
 }
 
 /** `hearted` shows the golden stamens in the middle. */
-function peony(seed, open, q, { hearted = true, sparse = false } = {}) {
+function peony(seed, open, q, { hearted = true, sparse = false, lite = false } = {}) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
@@ -314,12 +317,13 @@ function peony(seed, open, q, { hearted = true, sparse = false } = {}) {
       drop: 0.17, dropPow: 2.8, notch: 0.06, ruffle: lerp(0.05, 0.045, t), freq: 2.1 + r(), nu: Math.round(14 * q), nv: Math.round(11 * q),
     });
   }
-  if (hearted) for (let i = 0; i < 46; i++) {
-    const s = Math.sqrt(i / 46) * 0.24;
+  const stamens = lite ? 24 : 46;
+  if (hearted) for (let i = 0; i < stamens; i++) {
+    const s = Math.sqrt(i / stamens) * 0.24;
     const h = 0.6 + J(0.06) - s * 0.25;
     petal(m, {
       az: i * GOLDEN, t: 1, part: 'gold', rnd: r(), path: [[s * 0.5, 0.2], [s * 0.7, 0.35], [s * 0.9, h * 0.8], [s, h]],
-      curl: 0.6, curlFrom: 0.85, half: 0.028 / Math.max(s, 0.03), drop: 0.1, nu: 3, nv: 5,
+      curl: 0.6, curlFrom: 0.85, half: (lite ? 0.04 : 0.028) / Math.max(s, 0.03), drop: 0.1, nu: lite ? 1 : 3, nv: lite ? 3 : 5,
     });
   }
   return m;
@@ -351,7 +355,7 @@ const daisyShape = (v) => (0.42 + 0.58 * ss(0, 0.55, v)) * Math.sqrt(Math.max(0,
 const pointedShape = (v) => (0.45 + 0.55 * ss(0, 0.42, v)) * (1 - ss(0.45, 1.02, v) ** 1.25) + 0.015;
 
 /** Slender white-daisy petals around a golden dome. */
-function daisy(seed, open, q, { sparse = false } = {}) {
+function daisy(seed, open, q, { sparse = false, lite = false } = {}) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
@@ -364,12 +368,12 @@ function daisy(seed, open, q, { sparse = false } = {}) {
       curl: J(12) * D, ribs: sparse ? 0 : 0.07, fold: 0.1, twist: J(0.25), notch: 0.05, nu: Math.round(8 * q), nv: Math.round(12 * q),
     });
   }
-  dome(m, { count: sparse ? 60 : 210, radius: 0.31, height: 0.17, y0: 0.47, size: sparse ? 0.052 : 0.03, partAt: () => 'gold', r });
+  dome(m, { count: lite ? 34 : sparse ? 60 : 210, radius: 0.31, height: 0.17, y0: 0.47, size: lite ? 0.068 : sparse ? 0.052 : 0.03, partAt: () => 'gold', r, lite });
   return m;
 }
 
 /** Layer on layer of narrow petals, a fringe of short florets and a dark eye. */
-function gerbera(seed, open, q, { sparse = false } = {}) {
+function gerbera(seed, open, q, { sparse = false, lite = false } = {}) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
@@ -390,22 +394,22 @@ function gerbera(seed, open, q, { sparse = false } = {}) {
     const Rk = R * (1 + J(0.09));
     strap(m, {
       az: (k / n) * TAU + J(0.1), t: 0.3, rnd: r(), width: sparse ? 0.12 : 0.062, shape: pointedShape,
-      path: [[0.12, y - 0.04], [0.2, y + 0.06], [Rk * 0.8, y + 0.14], [Rk, y + 0.15 + J(0.03)]], fold: 0.2, nu: 4, nv: 6,
+      path: [[0.12, y - 0.04], [0.2, y + 0.06], [Rk * 0.8, y + 0.14], [Rk, y + 0.15 + J(0.03)]], fold: 0.2, nu: lite ? 2 : 4, nv: lite ? 3 : 6,
     });
   }
-  dome(m, { count: sparse ? 26 : 130, radius: 0.235, height: 0.1, y0: 0.6, size: sparse ? 0.06 : 0.03, len: 2.2, partAt: (s) => (s < 0.42 ? 'green' : 'dark'), r });
+  dome(m, { count: sparse ? 26 : 130, radius: 0.235, height: 0.1, y0: 0.6, size: sparse ? 0.06 : 0.03, len: 2.2, partAt: (s) => (s < 0.42 ? 'green' : 'dark'), r, lite });
   return m;
 }
 
 /** Pointed petals in two rows around a wide seed disc. */
-function sunflower(seed, open, q, { sparse = false } = {}) {
+function sunflower(seed, open, q, { sparse = false, lite = false } = {}) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
   // Green bracts peek out behind.
   for (let k = 0; k < 13; k++) strap(m, {
     az: (k / 13) * TAU + J(0.1), part: 'stem', rnd: r(), width: 0.3, shape: pointedShape, fold: 0.15,
-    path: [[0.3, 0.32], [0.5, 0.32], [0.75, 0.36], [0.94 + J(0.05), 0.4 + J(0.08)]], nu: 6, nv: 8,
+    path: [[0.3, 0.32], [0.5, 0.32], [0.75, 0.36], [0.94 + J(0.05), 0.4 + J(0.08)]], nu: lite ? 2 : 6, nv: lite ? 3 : 8,
   });
   for (const [k0, n, y, R, w] of [[0, 17, 0.4, 1.14, 0.35], [0.5, 17, 0.47, 1.05, 0.32]]) for (let k = 0; k < n; k++) {
     const Rk = R * (1 + J(0.06));
@@ -417,14 +421,14 @@ function sunflower(seed, open, q, { sparse = false } = {}) {
     });
   }
   dome(m, {
-    count: sparse ? 110 : 420, radius: 0.5, height: 0.11, y0: 0.5, size: sparse ? 0.062 : 0.034, len: 1.8,
-    partAt: (s) => (s < 0.34 ? 'green' : s > 0.8 ? 'gold' : 'disc'), r,
+    count: lite ? 70 : sparse ? 110 : 420, radius: 0.5, height: 0.11, y0: 0.5, size: lite ? 0.076 : sparse ? 0.062 : 0.034, len: 1.8,
+    partAt: (s) => (s < 0.34 ? 'green' : s > 0.8 ? 'gold' : 'disc'), r, lite,
   });
   return m;
 }
 
 /** A small bunch of spikes, each with whorls of buds along its stem, standing on the Y axis. */
-function lavender(seed, open, _q, { sparse = false } = {}) {
+function lavender(seed, open, _q, { sparse = false, lite = false } = {}) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
@@ -435,7 +439,7 @@ function lavender(seed, open, _q, { sparse = false } = {}) {
     const z = ((s % 2) - 0.5) * 0.24;
     const top = 1.12 - Math.abs(k) * 0.55 + J(0.12);
     const at = (h) => [lean * (h + 1.2) * 0.42 + k * 0.3, h, z];
-    tube(m, Array.from({ length: 8 }, (_, i) => at(lerp(-1.25, top, i / 7))), 0.02, 'stem', 6);
+    tube(m, Array.from({ length: 8 }, (_, i) => at(lerp(-1.25, top, i / 7))), 0.02, 'stem', lite ? 3 : 6);
     const whorls = 8;
     const foot = top - 1.28;
     for (let w = 0; w < whorls; w++) {
@@ -448,10 +452,10 @@ function lavender(seed, open, _q, { sparse = false } = {}) {
       for (const [layer, tilt] of sparse ? [[0, 0.75]] : [[0, 0.5], [1, 1.1]]) for (let i = 0; i < n; i++) {
         const a = ((i + layer * 0.5) / n) * TAU + w * 0.7 + J(0.15);
         const dir = [Math.cos(a), tilt + J(0.15), Math.sin(a)];
-        bud(m, o, dir, (sparse ? 0.23 : 0.185) * big * (1 + J(0.15)), (sparse ? 0.068 : 0.043) * big, 'petal', r(), 1, 6, 5);
+        bud(m, o, dir, (sparse ? 0.23 : 0.185) * big * (1 + J(0.15)), (sparse ? 0.068 : 0.043) * big, 'petal', r(), 1, lite ? 4 : 6, lite ? 2 : 5);
       }
     }
-    for (let i = 0; i < 5; i++) bud(m, at(top - 0.04), [J(0.5), 1, J(0.5)], 0.15, sparse ? 0.05 : 0.036, 'petal', r());
+    for (let i = 0; i < 5; i++) bud(m, at(top - 0.04), [J(0.5), 1, J(0.5)], 0.15, sparse ? 0.05 : 0.036, 'petal', r(), 1, lite ? 4 : 6, lite ? 3 : 5);
   }
   return m;
 }
@@ -465,10 +469,10 @@ const RUSCUS = ['#2F5B38', '#5C8F50', '#A9C98A'].map(hexLinear);
 const EUCALYPTUS = ['#6E8F7C', '#A3BBA6', '#CBDAC6'].map(hexLinear);
 
 /** Leaf blade from `o` growing along `dir`, `side` across it. */
-function blade(m, o, dir, side, len, wid, pal, round, bend, fold, rnd) {
+function blade(m, o, dir, side, len, wid, pal, round, bend, fold, rnd, q) {
   const normal = cross(side, dir);
-  const NV = 12;
-  const NU = 6;
+  const NV = Math.round(12 * q);
+  const NU = Math.max(2, Math.round(6 * q));
   const { start, id } = begin(m, 'leaf');
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
     const v = j / NV;
@@ -488,15 +492,16 @@ function blade(m, o, dir, side, len, wid, pal, round, bend, fold, rnd) {
   grid(m, start, NU, NV);
 }
 
-/** Sprig growing along +Y from the origin, about 1 long, facing +Z. */
-export function sprig(kind, seed) {
+/** Sprig growing along +Y from the origin, about 1 long, facing +Z; `q` is its mesh density. */
+export function sprig(kind, seed, q = 1) {
   const m = newMesh();
   const r = rng(seed);
   const J = (a) => (r() - 0.5) * 2 * a;
   const eucalyptus = kind === 'euca';
   const bend = J(0.18);
   const at = (s) => [bend * s * s, s * 0.95, -0.08 * s * s];
-  tube(m, Array.from({ length: 15 }, (_, i) => at(i / 14)), 0.012);
+  const joints = Math.round(14 * q);
+  tube(m, Array.from({ length: joints + 1 }, (_, i) => at(i / joints)), 0.012, 'stem', Math.max(3, Math.round(7 * q)));
   const n = eucalyptus ? 8 : 6;
   for (let i = 0; i < n; i++) {
     const last = i === n - 1;
@@ -507,10 +512,10 @@ export function sprig(kind, seed) {
       const o = at(0.16 + 0.8 * (i / (n - 1)));
       if (eucalyptus) {
         const L = lerp(0.3, 0.14, i / (n - 1)) * (1 + J(0.12));
-        blade(m, o, dir, side, L, L * 0.5, EUCALYPTUS, true, 0.15 + J(0.2), 0.12, r());
+        blade(m, o, dir, side, L, L * 0.5, EUCALYPTUS, true, 0.15 + J(0.2), 0.12, r(), q);
       } else {
         const L = lerp(0.46, 0.34, i / (n - 1)) * (1 + J(0.1));
-        blade(m, o, dir, side, L, L * 0.2, RUSCUS, false, -0.25 + J(0.2), 0.28, r());
+        blade(m, o, dir, side, L, L * 0.2, RUSCUS, false, -0.25 + J(0.2), 0.28, r(), q);
       }
     }
   }
@@ -579,13 +584,13 @@ export function paperFront(hex, tissue) {
   return m;
 }
 
-/** Band, two loops, two tails and the knot. */
-export function ribbon(hex) {
+/** Band, two loops, two tails and the knot; `q` is the mesh density. */
+export function ribbon(hex, q = 1) {
   const m = newMesh();
   const strip = (f, n) => sheet(m, (u, v) => {
     const [p, w] = f(u);
     return [0, 1, 2].map((i) => p[i] + w[i] * (v * 2 - 1));
-  }, n, 6, hex, { part: 'ribbon' });
+  }, Math.round(n * q), Math.max(1, Math.round(6 * q)), hex, { part: 'ribbon' });
   const z0 = 0.18;
   for (const o of [0, 1]) strip((u) => [[Math.sin(u * TAU) * 0.187, -0.015 + o * 0.03, Math.cos(u * TAU) * 0.15], [0, 0.036, 0]], 64);
   for (const side of [-1, 1]) {

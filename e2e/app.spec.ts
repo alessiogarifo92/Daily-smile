@@ -160,7 +160,7 @@ test('flower style: photographic by default, watercolour and 3D on request, ever
   page.on('request', (r) => {
     if (r.url().includes('/sprites/')) sprites.push(new URL(r.url()).pathname + new URL(r.url()).search);
   });
-  await page.getByText('Acquerello', { exact: true }).click();
+  await page.locator('#style-list').getByText('Acquerello', { exact: true }).click();
   await page.getByRole('link', { name: 'Oggi' }).click();
   await expect(stage).toHaveAttribute('data-renderer', '2d');
   await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'acquerello');
@@ -175,6 +175,41 @@ test('flower style: photographic by default, watercolour and 3D on request, ever
   await expect(stage).toHaveAttribute('data-renderer', '2d', { timeout: 30_000 });
   await page.waitForLoadState('networkidle'); // leaving now would cut the new sprites' downloads short
   expect(sprites.some((s) => s.includes('/peonia-') || s.includes('/gerbera-')), 'sprites of the new flowers').toBe(true);
+});
+
+test('the control under the bouquet changes the style and agrees with Preferences', async ({ page }) => {
+  await openAt(page, '2026-10-10T10:00:00+02:00');
+  const stage = page.locator('#stage');
+  const group = page.getByRole('radiogroup', { name: 'Stile dei fiori' });
+  await expect(group.getByRole('radio')).toHaveCount(3);
+  const onToday = (name: string) => group.getByRole('radio', { name, exact: true });
+  await expect(onToday('Foto')).toBeChecked();
+
+  // A tap: redrawn in place, and Preferences says the same.
+  await group.getByText('Acquerello', { exact: true }).click();
+  await expect(onToday('Acquerello')).toBeChecked();
+  await expect(onToday('Foto')).not.toBeChecked();
+  await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'acquerello');
+  await expect(stage).toHaveAttribute('data-renderer', '2d');
+
+  // The keyboard: one stop for the whole group, the arrows choose.
+  await onToday('Acquerello').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(onToday('3D')).toBeFocused();
+  await expect(onToday('3D')).toBeChecked();
+  await expect(stage).toHaveAttribute('data-renderer', '3d', { timeout: 30_000 });
+  await page.keyboard.press('Tab');
+  await expect(group.locator(':focus')).toHaveCount(0);
+
+  // From Preferences back to Today, and it is remembered.
+  await page.getByRole('link', { name: 'Preferenze' }).click();
+  const inPreferences = page.locator('#style-list');
+  await expect(inPreferences.getByRole('radio', { name: '3D' })).toBeChecked();
+  await inPreferences.getByText('Acquerello', { exact: true }).click();
+  await page.getByRole('link', { name: 'Oggi' }).click();
+  await expect(onToday('Acquerello')).toBeChecked();
+  await page.reload();
+  await expect(onToday('Acquerello')).toBeChecked();
 });
 
 test('changing style while Today is open redraws the bouquet in place', async ({ page }) => {
@@ -255,6 +290,8 @@ test.describe('on an English phone', () => {
     await expect(page.locator('#today')).toHaveText('Saturday 10 October');
     await expect(page.locator('#bouquet-desc')).toContainText('Today’s bouquet:');
     await expect(page.getByRole('link', { name: 'Preferences' })).toBeVisible();
+    const styles = page.getByRole('radiogroup', { name: 'Flower style' });
+    for (const name of ['Photo', 'Watercolour', '3D']) await expect(styles.getByRole('radio', { name, exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: 'Preferences' }).click();
     await expect(page.getByRole('heading', { name: 'How do you like your bouquet?' })).toBeVisible();

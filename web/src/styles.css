@@ -99,7 +99,7 @@ body {
 .view { flex: 1; display: flex; flex-direction: column; padding-bottom: 96px; }
 .view[hidden] { display: none; }
 
-.top { padding-top: 16px; display: flex; flex-direction: column; gap: 6px; position: relative; z-index: 1; }
+.top { padding-top: 12px; display: flex; flex-direction: column; gap: 6px; position: relative; z-index: 1; }
 .brand { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-left: -4px; }
 .brand-mark { display: block; }
 .brand-word { font-family: 'Caveat', cursive; font-weight: 700; font-size: 32px; line-height: 1; color: var(--ink); }
@@ -110,27 +110,24 @@ body {
 
 /* Today fills one screen: the bouquet takes the height the message leaves, within limits.
    svh: the height with the browser bars shown, so the whole card fits the first screen. */
-#view-oggi { flex: none; min-height: calc(100vh - env(safe-area-inset-top)); min-height: calc(100svh - env(safe-area-inset-top)); padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-/* The stage starts beside the date: the layout keeps the flowers clear of its text. */
-.stage-wrap { position: relative; flex: 1 0 auto; height: 288px; max-height: 400px; margin: -20px -16px 0; }
+#view-oggi { flex: none; min-height: calc(100vh - env(safe-area-inset-top)); min-height: calc(100svh - env(safe-area-inset-top)); padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+/* The stage starts beside the greeting: the layout keeps the flowers clear of its text and of the date. */
+.stage-wrap { position: relative; flex: 1 0 auto; height: 284px; max-height: 408px; margin: -28px -16px 0; }
+@media (min-width: 480px) { .stage-wrap { height: 312px; } } /* shorter messages here: room for a taller bouquet */
 .stage { position: relative; width: 100%; height: 100%; touch-action: pan-y; }
 .stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-/* 3D: its camera frames the bouquet in a lower stage, partly behind the card. */
-#view-oggi[data-style='3d'] .stage-wrap { flex: none; height: min(37vh, 400px); height: min(37svh, 400px); min-height: 240px; max-height: none; margin: 0 -16px; }
-#view-oggi[data-style='3d'] .card { margin-top: -36px; }
 /* Watercolour backdrop: one mask, coloured by the theme (a peach wash would turn to mud on navy). */
 .wash { position: absolute; pointer-events: none; background: var(--wash); -webkit-mask: var(--wash-shape) center / 100% 100% no-repeat; mask: var(--wash-shape) center / 100% 100% no-repeat; }
 .fallback { position: absolute; inset: 40% 24px auto; text-align: center; color: var(--muted); }
 
 .card {
   position: relative;
-  margin-top: 6px;
   background: var(--paper);
   color: var(--paper-ink);
   border-radius: 8px;
-  padding: 24px 24px 14px;
+  padding: 20px 24px 14px;
   box-shadow: var(--card-shadow);
-  display: flex; flex-direction: column; gap: 11px;
+  display: flex; flex-direction: column; gap: 10px;
   animation: card-in 0.9s 0.5s both cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes card-in { from { transform: translateY(24px) rotate(-1.5deg); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -272,6 +269,16 @@ body {
 }
 .segmented input:checked + span { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
 .segmented input:focus-visible + span { outline: 2px solid var(--coral); outline-offset: 2px; }
+/* Under the bouquet: one slim pill. Each choice answers over the full 44px, the pill looks 34px high. */
+.style-switch { position: relative; flex: none; align-self: center; gap: 0; padding: 0 3px; font-weight: 700; }
+.style-switch::before { content: ''; position: absolute; inset: 3px 0 7px; border-radius: 17px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
+.style-switch label { position: relative; flex: none; min-width: 72px; }
+.style-switch span { position: relative; z-index: 0; border: none; padding: 0 14px 4px; font-size: 14px; color: var(--muted); }
+.style-switch span::before { content: ''; position: absolute; z-index: -1; inset: 6px 0 10px; border-radius: 14px; transition: background-color 0.15s; }
+.style-switch input:checked + span { background: none; color: var(--bg); }
+.style-switch input:checked + span::before { background: var(--ink); }
+.style-switch input:focus-visible + span { outline: none; }
+.style-switch input:focus-visible + span::before { outline: 2px solid var(--coral); outline-offset: 2px; }
 
 .status { min-height: 1.4em; margin: 0; font-size: 15px; color: var(--muted); }
 .primary {

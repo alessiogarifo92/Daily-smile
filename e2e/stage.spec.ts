@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The bouquet fills the stage without covering the greeting and the date, and the card never covers it.
+// The bouquet fills the stage without covering the greeting and the date; the style control and the card
+// follow below it, and nothing overlaps.
 test.use({ timezoneId: 'Europe/Rome', locale: 'it-IT' });
 
 const SCREENS = [[360, 640], [390, 844], [430, 932], [1280, 800]] as const;
@@ -16,7 +17,12 @@ async function drawn(page: Page) {
     const canvas = document.querySelector<HTMLCanvasElement>('#stage canvas')!;
     const box = canvas.getBoundingClientRect();
     const k = canvas.width / box.width;
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    // The 3D canvas has no 2d context: read a copy.
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    const ctx = copy.getContext('2d')!;
+    ctx.drawImage(canvas, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const texts = ['#greeting', '#today'].map((s) => {
       const range = document.createRange();
       range.selectNodeContents(document.querySelector(s)!);
@@ -33,12 +39,21 @@ async function drawn(page: Page) {
       if (texts.some((t) => px > t.left && px < t.right && py > t.top && py < t.bottom)) b.onText++;
     }
     const card = document.querySelector('.card')!.getBoundingClientRect();
-    return { ...b, stageWidth: box.width, cardTop: card.top, documentWidth: document.documentElement.scrollWidth, windowWidth: innerWidth };
+    const control = document.querySelector('#style-switch')!.getBoundingClientRect();
+    const targets = [...document.querySelectorAll('#style-switch label')].map((l) => l.getBoundingClientRect()).map((r) => Math.min(r.width, r.height));
+    return { ...b, stageWidth: box.width, stageHeight: box.height, cardTop: card.top, control: { top: control.top, bottom: control.bottom, left: control.left, right: control.right }, smallestTarget: Math.min(...targets), documentWidth: document.documentElement.scrollWidth, windowWidth: innerWidth };
   });
 }
 
-for (const style of ['fotografico', 'acquerello']) for (const [width, height] of SCREENS) {
-  test(`${style} at ${width}x${height}: fills the stage, clear of the text and of the card`, async ({ page }) => {
+type Drawn = Awaited<ReturnType<typeof drawn>>;
+function expectClear(d: Drawn, label: string) {
+  expect(d.onText, `${label}: pixels over the greeting or the date`).toBe(0);
+  expect(d.bottom, `${label}: foot above the style control`).toBeLessThanOrEqual(d.control.top);
+  expect(d.control.bottom, `${label}: control above the card`).toBeLessThanOrEqual(d.cardTop);
+}
+
+for (const style of ['fotografico', 'acquerello', '3d']) for (const [width, height] of SCREENS) {
+  test(`${style} at ${width}x${height}: fills the stage, clear of the text, the style control and the card`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -46,16 +61,44 @@ for (const style of ['fotografico', 'acquerello']) for (const [width, height] of
       await page.evaluate((p) => localStorage.setItem('daily-smile:prefs:v1', p), JSON.stringify({ ...selection, style, theme: 'chiaro' }));
       await page.clock.setFixedTime(new Date(`${day}T10:00:00+02:00`));
       await page.reload();
-      await expect(page.locator('#stage')).toHaveAttribute('data-renderer', '2d', { timeout: 30_000 });
+      await expect(page.locator('#stage')).toHaveAttribute('data-renderer', style === '3d' ? '3d' : '2d', { timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(200); // the bouquet is laid out again when the date's font arrives
       const d = await drawn(page);
       const label = `${name}, ${day}`;
-      expect(d.onText, `${label}: pixels over the greeting or the date`).toBe(0);
-      expect(d.bottom, `${label}: foot above the card`).toBeLessThanOrEqual(d.cardTop);
-      expect(d.cardTop - d.bottom, `${label}: no hole above the card`).toBeLessThan(40);
-      expect((d.right - d.left) / Math.min(d.stageWidth, 480), `${label}: share of the width`).toBeGreaterThan(0.7);
+      expectClear(d, label);
+      expect(d.control.top - d.bottom, `${label}: no hole above the control`).toBeLessThan(40);
+      const wide = (d.right - d.left) / Math.min(d.stageWidth, 480);
+      // The 3D camera keeps the whole turn clear of the date: on a low stage it is the height that fills up.
+      if (style === '3d') expect(Math.max(wide, (d.bottom - d.top) / d.stageHeight), `${label}: share of the width or height`).toBeGreaterThan(0.7);
+      else expect(wide, `${label}: share of the width`).toBeGreaterThan(0.7);
+      expect(d.smallestTarget, `${label}: touch targets`).toBeGreaterThanOrEqual(44);
+      expect(d.control.left, `${label}: control on the page`).toBeGreaterThanOrEqual(0);
+      expect(d.control.right, `${label}: control on the page`).toBeLessThanOrEqual(d.windowWidth);
       expect(d.documentWidth, `${label}: no sideways scrolling`).toBe(d.windowWidth);
     }
   });
 }
+
+test('the 3D bouquet stays clear of everything however it is turned', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((p) => localStorage.setItem('daily-smile:prefs:v1', p), JSON.stringify({ ...SELECTIONS['everything, lavender included'], style: '3d', theme: 'chiaro' }));
+  await page.clock.setFixedTime(new Date('2026-10-14T10:00:00+02:00'));
+  await page.goto('/');
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', '3d', { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  const pixels = () => page.locator('#stage canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const box = (await page.locator('#stage canvas').boundingBox())!;
+  for (const [x, y] of [[120, 0], [0, 120], [120, -240]] as const) {
+    const before = await pixels();
+    const from = [box.x + box.width / 2 - x / 2, box.y + box.height / 2] as const;
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + x, from[1] + y, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200); // it glides to a stop
+    expect(await pixels(), `dragging by ${x},${y} turns it`).not.toBe(before);
+    expectClear(await drawn(page), `dragged by ${x},${y}`);
+  }
+});
