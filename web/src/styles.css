@@ -231,20 +231,38 @@ body {
 .hint { margin: 0; font-size: 14px; color: var(--muted); align-self: stretch; }
 
 .group { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.flower-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; padding-top: 6px; }
-.flower-card {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 96px; padding: 10px 6px; border-radius: 16px; border: 1.5px solid var(--line);
-  background: transparent; font-size: 15px; text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+/* Flowers and styles are picked from their picture, straight on the page: the chosen ones stand larger, with a tick and a bold name. */
+.flower-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 4px; padding-top: 6px; }
+.style-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 6px; }
+.flower-card, .style-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-bottom: 4px;
+  border-radius: 14px; color: var(--muted); font-size: 14px; text-align: center; cursor: pointer;
 }
-.flower-icon { display: flex; opacity: 0.55; transition: opacity 0.15s; }
-.flower-card:has(input:checked) { background: var(--surface); border-color: var(--coral); font-weight: 700; }
-.flower-card:has(input:checked) .flower-icon { opacity: 1; }
-.flower-card:has(input:checked)::after {
-  content: '✓'; position: absolute; top: 6px; right: 8px; width: 20px; height: 20px; border-radius: 50%;
-  display: grid; place-items: center; font-size: 12px; background: var(--coral); color: var(--on-coral);
+.style-card { gap: 4px; font-size: 15px; }
+.style-card .card-input { pointer-events: none; } /* the whole label answers */
+/* The room is kept while the picture downloads. */
+.flower-pic, .style-pic { position: relative; display: block; width: min(80px, 100%); aspect-ratio: 1; }
+.style-pic { width: 100%; aspect-ratio: 348 / 308; }
+.flower-pic img, .style-pic img { display: block; width: 100%; height: 100%; pointer-events: none; transition: transform 0.2s var(--ease-out), opacity 0.15s; }
+/* The shadow also keeps the white daisy readable on cream. */
+.flower-pic img { transform: scale(0.8); opacity: 0.6; filter: saturate(0.8) drop-shadow(0 1px 2px rgb(42 36 64 / 0.4)); }
+.style-pic img { transform: scale(0.84); transform-origin: 50% 100%; }
+.card-input:checked ~ .flower-pic img { transform: none; opacity: 1; filter: drop-shadow(0 1px 2px rgb(42 36 64 / 0.28)); }
+.card-input:checked ~ .style-pic img { transform: none; filter: drop-shadow(0 4px 5px rgb(42 36 64 / 0.2)); }
+.card-input:checked ~ :is(.flower-pic, .style-pic)::after {
+  content: '✓'; content: '✓' / ''; /* the control already says it is chosen */
+  position: absolute; right: -2px; bottom: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: var(--coral); color: var(--on-coral); box-shadow: 0 0 0 2px var(--bg);
 }
-.flower-card:has(input:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
+.card-input:checked ~ .style-pic::after { right: 8px; bottom: 8px; }
+.style-name { padding: 2px 2px 4px; border-bottom: 2.5px solid transparent; }
+.card-input:checked ~ :is(.flower-name, .style-name) { color: var(--ink); font-weight: 700; }
+.card-input:checked ~ .style-name { border-color: var(--coral); }
+/* In the text colour: a coral ring would be lost among the coral ticks. */
+:is(.flower-card, .style-card):has(input:focus-visible) { outline: 3px solid var(--ink); }
+.style-list + .hint { text-align: center; }
+/* Two of the longest names do not fit side by side on the narrowest phones. */
+@media (max-width: 350px) { .flower-list { column-gap: 0; } .flower-card { font-size: 12px; } }
 .color-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding-top: 6px; }
 .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .swatch {
@@ -264,6 +282,7 @@ body {
 .preview-text { margin: 0; font-size: 16px; }
 .preview .status { font-size: 14px; }
 .time-panel .primary { align-self: stretch; }
+.version { margin: 6px 0 0; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .segmented { display: flex; gap: 8px; padding-top: 6px; }
 .segmented label { flex: 1; }
@@ -316,22 +335,22 @@ body {
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 
 /* Controls answer the finger: no double-tap wait, no text selection or callout on a long press. */
-button, a, summary, .segmented span, .flower-card, .switch {
+button, a, summary, .segmented span, .flower-card, .style-card, .switch {
   touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 /* Press feedback, shown the moment the finger lands. */
-.primary, .round-btn, .icon-btn, .tabs a, .segmented span, .flower-card, .swatch {
+.primary, .round-btn, .icon-btn, .tabs a, .segmented span, .flower-card, .style-card, .swatch {
   transition: transform 120ms var(--ease-out), background-color 0.15s, border-color 0.15s;
 }
-.primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .swatch:active {
+.primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
   transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card { animation: none; }
-  body { transition: none; }
+  body, .flower-pic img, .style-pic img { transition: none; }
   /* Feedback without movement. */
-  .primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .swatch:active {
+  .primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
     transform: none; opacity: 0.8;
   }
 }

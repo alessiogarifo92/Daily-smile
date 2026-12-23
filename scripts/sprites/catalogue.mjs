@@ -76,3 +76,11 @@ export const PAINT = {
 
 /** Paper of the photo style: brown kraft outside, pale tissue inside. */
 export const KRAFT = { outside: '#B4895C', tissue: '#F1E3CC' };
+
+/** Colour each flower wears in the picker of Preferences: one it has in nature, all different from their neighbours'. */
+export const THUMB_COLORS = {
+  rosa: 'rosso', tulipano: 'corallo', margherita: 'panna', girasole: 'sole',
+  peonia: 'cipria', lavanda: 'media', ranuncolo: 'pesca', gerbera: 'magenta',
+};
+/** The bouquet that shows each style in Preferences: what the app makes of these choices on this day. */
+export const THUMB_BOUQUET = { flowers: ['peonia', 'rosa', 'lavanda'], colors: ['cipria', 'corallo', 'panna'], day: '2026-12-20' };

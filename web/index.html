@@ -105,14 +105,14 @@
           <p id="pick-status" class="status" role="status"></p>
         </section>
 
-        <fieldset class="group">
+        <fieldset class="group" aria-describedby="style-hint">
           <legend class="kicker" data-i18n="prefs.style">Stile dei fiori</legend>
-          <div class="segmented" id="style-list">
-            <label><input type="radio" name="style" value="fotografico"><span data-i18n="style.fotografico">Fotografico</span></label>
-            <label><input type="radio" name="style" value="acquerello"><span data-i18n="style.acquerello">Acquerello</span></label>
-            <label><input type="radio" name="style" value="3d"><span data-i18n="style.3d">3D</span></label>
+          <div id="style-list" class="style-list">
+            <label class="style-card"><input type="radio" name="style" value="fotografico" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.fotografico">Fotografico</span></label>
+            <label class="style-card"><input type="radio" name="style" value="acquerello" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.acquerello">Acquerello</span></label>
+            <label class="style-card"><input type="radio" name="style" value="3d" class="card-input"><span class="style-pic"></span><span class="style-name" data-i18n="style.3d">3D</span></label>
           </div>
-          <p class="hint" data-i18n="prefs.styleHint">Fotografico: fiori come dal vivo, in carta kraft. Acquerello: inchiostro e colore, in carta crema. 3D: puoi ruotare il bouquet col dito.</p>
+          <p id="style-hint" class="hint" data-i18n="styleHint.fotografico">Come dal vivo, in carta kraft.</p>
         </fieldset>
 
         <fieldset class="group">
@@ -133,6 +133,7 @@
           </div>
         </fieldset>
 
+        <p id="version" class="version"></p>
       </form>
     </main>
 

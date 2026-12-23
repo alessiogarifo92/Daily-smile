@@ -22,11 +22,15 @@ node scripts/sprites/watercolour/render.mjs [--only '^rosa-']
 # Photo: about 1 hour on 4 cores, needs Python with: pip install bpy numpy pillow
 node scripts/sprites/photo/export.mjs /tmp/meshes
 python3 scripts/sprites/photo/render.py /tmp/meshes web/public/sprites/fotografico [--only '^rosa-']
+# Pictures of Preferences: about 10 seconds, uses Playwright's Chromium
+node scripts/sprites/thumbs.mjs
 # Several sprites side by side
 python3 scripts/sprites/sheet.py /tmp/sheet.png 9 200 '#F7EEE4' web/public/sprites/acquerello/rosa-*-1.webp
 ```
 
 Without `--only`, `render.py` skips the files that already exist, so an interrupted run can be resumed; delete the old ones to start over. `render.py ... --calibrate` measures the colours again and rewrites `calibration.json`. Then check with `npx playwright test e2e/colors.spec.ts`. The address of every sprite changes with its content, so there is no cache to bump.
+
+The pictures of Preferences, `web/public/sprites/thumbs/` (one bouquet per style, taken from the app itself, and the eight flowers in both sprite styles), weigh 236 KB in all: about 150 KB are downloaded the first time Preferences is opened and about 90 KB more on the first change between photo and watercolour. Run `thumbs.mjs` again after changing the sprites, the 3D flowers or the way a bouquet is arranged; the flowers and the bouquet shown are `THUMB_COLORS` and `THUMB_BOUQUET` in `catalogue.mjs`.
 
 ## Deploy su Cloudflare (automatico da GitHub Actions, gratuito)
 

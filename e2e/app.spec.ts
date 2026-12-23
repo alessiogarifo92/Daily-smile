@@ -165,7 +165,7 @@ test('flower style: photographic by default, watercolour and 3D on request, ever
   const sprites: string[] = [];
   const downloading = new Set<Request>();
   page.on('request', (r) => {
-    if (!r.url().includes('/sprites/')) return;
+    if (!/\/sprites\/(?!thumbs\/)/.test(r.url())) return; // the small pictures of Preferences are not the bouquet's
     sprites.push(new URL(r.url()).pathname + new URL(r.url()).search);
     downloading.add(r);
   });
