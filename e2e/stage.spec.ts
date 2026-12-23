@@ -69,8 +69,8 @@ for (const style of ['fotografico', 'acquerello', '3d']) for (const [width, heig
       expectClear(d, label);
       expect(d.control.top - d.bottom, `${label}: no hole above the control`).toBeLessThan(40);
       const wide = (d.right - d.left) / Math.min(d.stageWidth, 480);
-      // The 3D camera keeps the whole turn clear of the date: on a low stage it is the height that fills up.
-      if (style === '3d') expect(Math.max(wide, (d.bottom - d.top) / d.stageHeight), `${label}: share of the width or height`).toBeGreaterThan(0.7);
+      // On a low stage it is the height that fills up; and the 3D camera keeps the whole turn clear of the date.
+      if (style === '3d' || height <= 780) expect(Math.max(wide, (d.bottom - d.top) / d.stageHeight), `${label}: share of the width or height`).toBeGreaterThan(0.7);
       else expect(wide, `${label}: share of the width`).toBeGreaterThan(0.7);
       expect(d.smallestTarget, `${label}: touch targets`).toBeGreaterThanOrEqual(44);
       expect(d.control.left, `${label}: control on the page`).toBeGreaterThanOrEqual(0);
@@ -79,6 +79,40 @@ for (const style of ['fotografico', 'acquerello', '3d']) for (const [width, heig
     }
   });
 }
+
+test('the 3D bouquet is about as tall as the photographic one', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const heights: Record<string, number[]> = { fotografico: [], '3d': [] };
+  for (const [width, height] of [[360, 640], [390, 844], [430, 932]] as const) for (const day of ['2026-12-23', '2027-01-15']) {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime(new Date(`${day}T10:00:00+01:00`));
+    for (const style of ['fotografico', '3d']) {
+      await page.goto('/');
+      await page.evaluate((s) => localStorage.setItem('daily-smile:prefs:v1', JSON.stringify({ style: s, theme: 'chiaro' })), style);
+      await page.reload();
+      await expect(page.locator('#stage')).toHaveAttribute('data-renderer', style === '3d' ? '3d' : '2d', { timeout: 30_000 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(300);
+      const d = await drawn(page);
+      heights[style]!.push(d.bottom - d.top);
+    }
+  }
+  const shares = heights['3d']!.map((h, i) => h / heights.fotografico![i]!);
+  for (const share of shares) expect(share, shares.map((s) => s.toFixed(2)).join(' ')).toBeGreaterThanOrEqual(0.9);
+});
+
+// The first pictures too, while the flowers open: without a GPU their shadows wait for the end.
+test('the 3D bouquet draws without WebGL complaints', async ({ page }) => {
+  const complaints: string[] = [];
+  page.on('console', (m) => {
+    if (/GL_INVALID|WebGL: INVALID/.test(m.text())) complaints.push(m.text());
+  });
+  await page.addInitScript(() => localStorage.setItem('daily-smile:prefs:v1', JSON.stringify({ style: '3d' })));
+  await page.goto('/');
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', '3d', { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(complaints).toEqual([]);
+});
 
 test('the 3D bouquet stays clear of everything however it is turned', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

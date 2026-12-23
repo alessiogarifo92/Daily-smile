@@ -4,7 +4,7 @@ import type { Bouquet } from '../../shared/flowers';
 import { easeOutBack, type Vec3 } from './composition';
 import { FOOT, headMesh, moundMesh, petalPalette, ribbonMesh, sprigMesh, wrapMesh, wrapRadius } from './flowerMesh';
 import { contactShadow, setPalettes, surfaceMaterial, toGeometry } from './flowers3d';
-import { DOME, FOV, VIEW, frameBouquet, layoutBouquet3D, type Head3D, type Layout3D } from './layout3d';
+import { DOME, FOV, VIEW, aimAt, frameBouquet, layoutBouquet3D, type Head3D, type Layout3D } from './layout3d';
 import type { Rect } from './sprites';
 import type { BouquetView } from './view';
 
@@ -85,6 +85,8 @@ export function createBouquetView(container: HTMLElement, text: readonly HTMLEle
   /** The flowers have reached their place: from here on only the camera moves. */
   let settled = false;
 
+  let stageHeight = 0;
+
   /** Text over the stage, in canvas coordinates, with a little air around it. */
   const textAreas = (): Rect[] => {
     const box = container.getBoundingClientRect();
@@ -96,12 +98,19 @@ export function createBouquetView(container: HTMLElement, text: readonly HTMLEle
   const frameCamera = () => {
     const [w, h] = [container.clientWidth, container.clientHeight];
     if (!scenery || w < 2 || h < 2) return; // the Today tab is hidden
-    const { distance, target } = frameBouquet(scenery.layout.outline, w, h, textAreas());
+    const distance = frameBouquet(scenery.layout, w, h, textAreas());
     // Keep the angle the user turned the bouquet to.
     const from = camera.position.clone().sub(controls.target);
     const angle = from.lengthSq() > 0 ? new THREE.Spherical().setFromVector3(from) : new THREE.Spherical(1, VIEW.rest * RAD, 0);
-    controls.target.set(0, target, 0);
-    camera.position.setFromSpherical(angle.set(distance, angle.phi, angle.theta)).add(controls.target);
+    controls.target.set(0, 0, 0);
+    camera.position.setFromSpherical(angle.set(distance, angle.phi, angle.theta));
+    keepFootDown();
+  };
+  /** Raises or lowers the camera, whatever its angle, so that the bouquet stands at the bottom of the stage. */
+  const keepFootDown = () => {
+    const offset = camera.position.clone().sub(controls.target);
+    controls.target.y = aimAt(offset.length(), new THREE.Spherical().setFromVector3(offset).phi / RAD, stageHeight);
+    camera.position.copy(offset).add(controls.target);
   };
   let measured = '';
   const resize = () => {
@@ -109,6 +118,7 @@ export function createBouquetView(container: HTMLElement, text: readonly HTMLEle
     const now = JSON.stringify([w, h, textAreas()]);
     if (w < 2 || h < 2 || now === measured) return;
     measured = now;
+    stageHeight = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -128,9 +138,10 @@ export function createBouquetView(container: HTMLElement, text: readonly HTMLEle
     const elapsed = reducedMotion ? Infinity : (now - startedAt) / 1000;
     if (!settled) {
       settled = scenery.grow(elapsed);
-      renderer.shadowMap.needsUpdate = settled || !software;
+      if (settled || !software) renderer.shadowMap.needsUpdate = true;
     }
     controls.update();
+    keepFootDown();
     // A gentle sway: the camera leans, so the shadows stay true.
     if (!reducedMotion) camera.rotateZ(Math.sin(now * 0.0006) * 0.012);
     renderer.render(scene, camera);
@@ -145,6 +156,7 @@ export function createBouquetView(container: HTMLElement, text: readonly HTMLEle
       scene.add(scenery.root);
       settled = false;
       startedAt = performance.now();
+      renderer.shadowMap.needsUpdate = true; // even without a GPU: the first picture needs a shadow map to read
       measured = '';
       resize();
     },
@@ -229,7 +241,7 @@ function buildScenery(bouquet: Bouquet, m: Materials): Scenery {
   mound.scale.set(DOME.side * 0.72, DOME.up * 0.72, DOME.side * 0.72);
   single(keep(toGeometry(wrapMesh(bouquet.wrap))), m.paper).receiveShadow = false; // its shading is baked
   single(keep(toGeometry(ribbonMesh(bouquet.ribbon))), m.ribbon);
-  const spot = contactShadow(wrapRadius(FOOT) * 1.6);
+  const spot = contactShadow(wrapRadius(FOOT) * 1.4);
   spot.position.y = FOOT;
   root.add(spot);
   owned.push(spot.geometry, spot.material as THREE.Material);

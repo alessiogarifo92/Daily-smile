@@ -316,7 +316,8 @@ def calibrate(sc, folder, index, only):
         aim(sc, sprite, mesh)
         target = np.array([int(sprite['target'][i:i + 2], 16) / 255 for i in (1, 3, 5)])
         gain = np.array(gains.get(key, [1, 1, 1]), float)
-        eye = sprite['kind'] in ('margherita', 'gerbera', 'girasole') and not (sprite['kind'] == 'margherita' and sprite['color'] == 'sole')
+        # On a yellow flower the filter for golden hearts would throw the petals away too.
+        eye = sprite['kind'] in ('margherita', 'gerbera', 'girasole') and sprite['color'] != 'sole'
         best = (9, gain)
         for _ in range(6):
             mesh.paint(**albedo(index, sprite, gain))

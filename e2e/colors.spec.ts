@@ -60,10 +60,12 @@ async function petalColour(page: Page, flower: string, color: string, skipHeart 
 const KINDS = [['rosa', 'roses'], ['tulipano', 'tulips'], ['margherita', 'daisies'], ['girasole', 'sunflowers'], ['peonia', 'peonies'], ['ranuncolo', 'ranunculus'], ['gerbera', 'gerberas']] as const;
 const STYLES = [['fotografico', 'photo'], ['acquerello', 'watercolour']] as const;
 const RUNS = [
-  ['rosa', '3d', '3D roses'] as const,
+  ...KINDS.map(([flower, plural]) => [flower, '3d', `3D ${plural}`] as const),
   ...STYLES.flatMap(([style, name]) => KINDS.map(([flower, plural]) => [flower, style, `${name} ${plural}`] as const)),
 ];
 for (const [flower, style, kind] of RUNS) for (const c of FLOWER_COLORS) {
+  // The 3D colours come from one shader: roses in all of them, every other kind in yellow, the hardest to keep bright (and in red, below).
+  if (style === '3d' && flower !== 'rosa' && c.id !== 'sole') continue;
   test(`${kind} in ${c.label} look ${c.label}`, async ({ page }) => {
     // Skip the hearts of daisies, sunflowers and gerberas, except on yellow ones, whose petals would be skipped too.
     const got = await petalColour(page, flower, c.id, ['margherita', 'girasole', 'gerbera'].includes(flower) && c.id !== 'sole', style);

@@ -153,31 +153,30 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-/** Paper colours of the bouquet wrap in the 3D style; the 2D styles have their own paper. */
-export const WRAPS = ['#F3E6D3', '#E9DCEF', '#DCE8E0', '#F5DCD3'];
+/** Papers of the bouquet in the 3D style, those of the 2D styles: brown kraft (photo) and cream (watercolour). */
+export const WRAPS = ['#B4895C', '#F3E6D3'];
 
 /** Smallest ΔE between the paper and every flower: below it cream flowers vanish into cream paper. */
 export const MIN_WRAP_DELTA = 20;
-/** Smallest ΔE between the ribbon and the paper. */
+/** Smallest ΔE between the ribbon and each paper: the same ribbon is drawn on kraft and on cream. */
 export const MIN_RIBBON_DELTA = 30;
 
 /**
- * A paper the flowers stand out from: a random one among those at least MIN_WRAP_DELTA from
- * every flower colour, or the most distant one when none is.
+ * A paper the flowers stand out from: kraft, or cream, whichever first is at least MIN_WRAP_DELTA
+ * from every flower colour; the most distant one when none is.
  */
-function pickWrap(rng: () => number, flowerColors: readonly string[]): string {
+function pickWrap(flowerColors: readonly string[]): string {
   const gap = (wrap: string) => Math.min(...flowerColors.map((c) => deltaE(wrap, c)));
-  const clear = WRAPS.filter((w) => gap(w) >= MIN_WRAP_DELTA);
-  if (clear.length > 0) return pick(rng, clear);
-  return WRAPS.reduce((best, w) => (gap(w) > gap(best) ? w : best));
+  const clear = WRAPS.find((w) => gap(w) >= MIN_WRAP_DELTA);
+  return clear ?? WRAPS.reduce((best, w) => (gap(w) > gap(best) ? w : best));
 }
 
 /**
- * Ribbon: the first of today's colours that stands out from the paper; on a light day the
+ * Ribbon: the first of today's colours that stands out from both papers; on a light day the
  * most saturated chosen colour that does; coral, the accent of the design, when none does.
  */
-function pickRibbon(wrap: string, dayPalette: readonly string[], palette: readonly string[]): string {
-  const standsOut = (hex: string) => deltaE(hex, wrap) >= MIN_RIBBON_DELTA;
+function pickRibbon(dayPalette: readonly string[], palette: readonly string[]): string {
+  const standsOut = (hex: string) => WRAPS.every((wrap) => deltaE(hex, wrap) >= MIN_RIBBON_DELTA);
   const today = dayPalette.find(standsOut);
   if (today) return today;
   const chosen = [...palette].filter(standsOut).sort((a, b) => chroma(b) - chroma(a))[0];
@@ -243,12 +242,11 @@ export function composeBouquet(prefs: BouquetPreferences, dateKey: string): Bouq
     });
   }
 
-  const wrap = pickWrap(rng, [...new Set(stems.map((s) => s.color))]);
   return {
     dateKey,
     stems,
-    wrap,
-    ribbon: pickRibbon(wrap, dayPalette, palette),
+    wrap: pickWrap([...new Set(stems.map((s) => s.color))]),
+    ribbon: pickRibbon(dayPalette, palette),
     featured: kinds.map((k) => ({
       type: k,
       color: NATURAL_COLORS[k] ? null : (FLOWER_COLORS.find((c) => c.hex === kindColor.get(k))?.id ?? null),

@@ -26,8 +26,8 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rom
 
 let prefs = loadPreferences(storage);
 let lang: Lang = resolveLang(prefs.lang, navigator.language);
-/** What is on the stage: a sprite style or the 3D view. */
-let view: { style: FlowerStyle; view: BouquetView } | null = null;
+/** What is on the stage: a sprite style or the 3D view, and the choice and bouquet it was drawn for. */
+let view: { style: FlowerStyle; view: BouquetView; chosen: FlowerStyle; bouquet: Bouquet } | null = null;
 let viewRequest = 0;
 let shownKey = '';
 /** Preferences changed while the Today tab was hidden: redraw it when it comes back. */
@@ -112,24 +112,48 @@ async function showBouquet(bouquet: Bouquet, style: FlowerStyle): Promise<void> 
   const want: FlowerStyle = isSpriteStyle(style) && canDrawSprites(bouquet) ? style : '3d';
   // Counted first: a view still loading for an earlier choice must not replace this one.
   const request = ++viewRequest;
-  if (view?.style === want) return view.view.show(bouquet);
+  stageStatus(null);
+  if (view?.style === want) {
+    Object.assign(view, { chosen: style, bouquet });
+    return view.view.show(bouquet);
+  }
   const stage = $('stage');
   let shown = want;
   let next = isSpriteStyle(want) ? await createBouquet2DView(stage, bouquet, want, [$('greeting'), $('today')]) : null;
   if (!next && request === viewRequest) {
+    // Sprites that do not arrive: with a bouquet already on the stage that one stays, else 3D may still work.
+    const module = isSpriteStyle(want) && view ? null : await import('./bouquet3d').catch(() => null);
+    if (request !== viewRequest) return;
+    if (!module) return keepPrevious(bouquet);
     shown = '3d';
-    const { createBouquetView } = await import('./bouquet3d');
-    if (request === viewRequest) {
-      next = createBouquetView(stage, [$('greeting'), $('today')]);
-      next?.show(bouquet);
-    }
+    next = module.createBouquetView(stage, [$('greeting'), $('today')]);
+    next?.show(bouquet);
   }
   if (request !== viewRequest) return next?.dispose();
   view?.view.dispose();
-  view = next ? { style: shown, view: next } : null;
+  view = next ? { style: shown, view: next, chosen: style, bouquet } : null;
   stage.dataset.renderer = !next ? 'none' : isSpriteStyle(shown) ? '2d' : '3d';
   $('stage-fallback').hidden = next !== null;
   next?.setActive(currentTab() === 'oggi');
+}
+
+/** A style whose code or sprites did not load, offline for instance: back to the one on the stage, and say so. */
+function keepPrevious(bouquet: Bouquet): void {
+  stageStatus('stage.unloaded');
+  if (!view) {
+    $('stage').dataset.renderer = 'none';
+    return;
+  }
+  prefs = { ...prefs, style: view.chosen };
+  savePreferences(storage, prefs);
+  showStyle();
+  $('view-oggi').dataset.style = prefs.style;
+  // Flowers or colours changed along with the style: the old one shows them too, if it can.
+  if (JSON.stringify(bouquet) !== JSON.stringify(view.bouquet)) view.view.show((view.bouquet = bouquet));
+}
+
+function stageStatus(key: MessageKey | null): void {
+  $('style-status').textContent = key ? t(lang, key) : '';
 }
 
 type Tab = 'oggi' | 'fiori' | 'preferenze';

@@ -15,6 +15,12 @@ test.afterEach(() => {
   expect(errors, 'console errors').toEqual([]);
 });
 
+/** Failed downloads a test causes on purpose; any other error, an uncaught one above all, still counts. */
+function dropNetworkErrors() {
+  const failed = /^Failed to load resource: net::ERR_(FAILED|INTERNET_DISCONNECTED)/;
+  errors.splice(0, Infinity, ...errors.filter((e) => !failed.test(e)));
+}
+
 async function openAt(page: Page, isoLocal: string, path = '/') {
   await page.clock.setFixedTime(new Date(isoLocal));
   await page.goto(path);
@@ -234,6 +240,61 @@ test('changing style while Today is open redraws the bouquet in place', async ({
   await expect(stage.locator('canvas')).toHaveCount(1);
 });
 
+for (const [style, name, files] of [['3d', '3D', '**/assets/bouquet3d-*.js'], ['acquerello', 'Acquerello', '**/sprites/acquerello/**']] as const) {
+  test(`a style that cannot be loaded (${name}) leaves the previous bouquet and says so`, async ({ page, context }) => {
+    await openAt(page, '2026-10-10T10:00:00+02:00');
+    const stage = page.locator('#stage');
+    const onToday = page.locator('#style-switch');
+    const status = page.locator('#style-status');
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('daily-smile:prefs:v1')!).style);
+    await expect(stage).toHaveAttribute('data-renderer', '2d');
+    await expect.poll(() => bouquetDrawn(page)).toBe(true);
+    await expect(status).toBeEmpty();
+    const canvas = await stage.locator('canvas').elementHandle();
+
+    await context.route(files, (r) => r.abort('internetdisconnected')); // the service worker's requests too
+    await onToday.getByText(name, { exact: true }).click();
+    await expect(status).toHaveText('Non riesco a caricare i fiori. Controlla la connessione e riprova.');
+    expect(await canvas!.evaluate((el) => el.isConnected), 'the same bouquet is still there').toBe(true);
+    await expect(stage.locator('canvas')).toHaveCount(1);
+    await expect(stage).toHaveAttribute('data-renderer', '2d');
+    await expect(page.locator('#stage-fallback')).toBeHidden();
+    await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'fotografico');
+    await expect(onToday.getByRole('radio', { name: 'Foto' })).toBeChecked();
+    expect(await page.locator('input[name=style]:checked').getAttribute('value')).toBe('fotografico');
+    expect(await saved()).toBe('fotografico');
+
+    // From Preferences: the failure shows on Today, where the bouquet is.
+    await page.getByRole('link', { name: 'Preferenze' }).click();
+    await page.locator('#style-list').getByText(name, { exact: true }).click();
+    await page.getByRole('link', { name: 'Oggi' }).click();
+    await expect(status).not.toBeEmpty();
+    await expect(onToday.getByRole('radio', { name: 'Foto' })).toBeChecked();
+    expect(await saved()).toBe('fotografico');
+
+    // Back online the same choice works.
+    await context.unroute(files);
+    dropNetworkErrors();
+    await onToday.getByText(name, { exact: true }).click();
+    await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', style);
+    await expect(stage).toHaveAttribute('data-renderer', style === '3d' ? '3d' : '2d', { timeout: 30_000 });
+    await expect.poll(() => canvas!.evaluate((el) => el.isConnected)).toBe(false);
+    await expect(status).toBeEmpty();
+    expect(await saved()).toBe(style);
+  });
+}
+
+test('opened offline with nothing in the cache, Today keeps the message and says the flowers are missing', async ({ page, context }) => {
+  await context.route(/\/sprites\/|\/assets\/bouquet3d-/, (r) => r.abort('internetdisconnected'));
+  await page.clock.setFixedTime(new Date('2026-10-10T10:00:00+02:00'));
+  await page.goto('/');
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', 'none');
+  await expect(page.locator('#style-status')).toHaveText('Non riesco a caricare i fiori. Controlla la connessione e riprova.');
+  await expect(page.locator('#stage-fallback')).toBeHidden(); // it blames the device
+  await expect(page.locator('#message')).not.toBeEmpty();
+  dropNetworkErrors();
+});
+
 test('who had chosen the old realistic style finds the photographic one', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('daily-smile:prefs:v1', JSON.stringify({ flowers: ['rosa'], colors: ['rosso'], style: 'realistico' })));
   await openAt(page, '2026-10-10T10:00:00+02:00', '/#/preferenze');
@@ -283,7 +344,7 @@ test('the time is typed on the numeric keypad, in 24h, and out-of-range values a
 test.describe('on an English phone', () => {
   test.use({ locale: 'en-US' });
 
-  test('the app speaks English, and the language can be switched in Preferences', async ({ page }) => {
+  test('the app speaks English, and the language can be switched in Preferences', async ({ page, context }) => {
     await openAt(page, '2026-10-10T08:30:00+02:00');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#greeting')).toHaveText('Good morning');
@@ -292,6 +353,10 @@ test.describe('on an English phone', () => {
     await expect(page.getByRole('link', { name: 'Preferences' })).toBeVisible();
     const styles = page.getByRole('radiogroup', { name: 'Flower style' });
     for (const name of ['Photo', 'Watercolour', '3D']) await expect(styles.getByRole('radio', { name, exact: true })).toBeVisible();
+    await context.route('**/assets/bouquet3d-*.js', (r) => r.abort('internetdisconnected'));
+    await styles.getByText('3D', { exact: true }).click();
+    await expect(page.locator('#style-status')).toHaveText('The flowers couldn’t be loaded. Check your connection and try again.');
+    dropNetworkErrors();
 
     await page.getByRole('link', { name: 'Preferences' }).click();
     await expect(page.getByRole('heading', { name: 'How do you like your bouquet?' })).toBeVisible();

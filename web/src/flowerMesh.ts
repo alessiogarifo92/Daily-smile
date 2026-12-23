@@ -1,4 +1,4 @@
-import type { FlowerType } from '../../shared/flowers';
+import { colorHex, type FlowerType } from '../../shared/flowers';
 import { HEADS, PHOTO, SPRIGS } from '../../scripts/sprites/catalogue.mjs';
 import { flower, hexLinear, ribbon, sprig, type ProceduralMesh } from '../../scripts/sprites/geometry.mjs';
 import { spriteColor, type SprigKind, type Variant } from './sprites';
@@ -32,11 +32,16 @@ const smooth = (a: number, b: number, x: number) => {
 
 // ---- Colours ----
 
+/** Yellow turns to mustard in its own shade: on petals and ribbon it starts lighter, to look on screen like the photo's. */
+export const SUNLIT = { petal: ['#F0AC38', '#FFD55F', '#FFEA96', '#EBAE3A'], ribbon: '#FFD55F' } as const;
+const isSole = (hex: string) => hex.toUpperCase() === colorHex('sole');
+
 /**
  * Linear petal colours of a flower, [base, body, edge, heart]: those of the photo sprites, shifted so
- * that the body wears exactly the chosen colour, or made up for any other colour.
+ * that the body wears exactly the chosen colour, or made up for any other colour. Yellow has its own.
  */
 export function petalPalette(type: FlowerType, hex: string): [RGB, RGB, RGB, RGB] {
+  if (isSole(hex)) return SUNLIT.petal.map(hexLinear) as [RGB, RGB, RGB, RGB];
   const name = spriteColor(type, hex);
   const body = hexLinear(hex);
   if (name) {
@@ -170,7 +175,7 @@ export function sprigMesh(kind: SprigKind, variant: Variant): Mesh3D {
 
 /** Ribbon and bow, tied around the origin, the bow towards +Z. */
 export function ribbonMesh(hex: string): Mesh3D {
-  const m = ribbon(hex, 0.5);
+  const m = ribbon(isSole(hex) ? SUNLIT.ribbon : hex, 0.5);
   // The paper here is round, not flattened, and a little thicker: the band widens, the bow moves forward.
   for (let i = 0; i < m.pos.length; i += 3) {
     const z = m.pos[i + 2]!;
@@ -197,7 +202,11 @@ const zigzag = (x: number) => Math.abs((((x % 1) + 1) % 1) * 2 - 1) * 2 - 1;
 export function wrapMesh(paperHex: string): Mesh3D {
   const m = { pos: [] as number[], mix: [] as number[], col: [] as number[], puv: [] as number[], idx: [] as number[] };
   const openness: number[] = [];
-  const paper = hexLinear(paperHex).map((c) => c * 0.94) as RGB;
+  const sheetColor = hexLinear(paperHex);
+  const grey = sheetColor.reduce((s, c) => s + c / 3, 0);
+  const paper = sheetColor.map((c) => lerp(c, grey, 0.08)) as RGB;
+  // The foot turns the sheet's duller side out.
+  const foot = sheetColor.map((c) => 0.81 * lerp(c, grey, 0.3)) as RGB;
   const tissue = paper.map((c) => lerp(c, 0.93, 0.6)) as RGB;
   /** Folds: broad ones over the whole sheet, sharper gathers towards the ribbon and the foot. */
   const fold = (phi: number, y: number, seed: number) => {
@@ -206,7 +215,7 @@ export function wrapMesh(paperHex: string): Mesh3D {
     const turn = phi / TAU;
     return 1 + amount * (0.6 * zigzag(turn * n + seed + 0.1 * y) + 0.4 * zigzag(turn * (n * 2 + 1) + seed * 2.7 - 0.22 * y));
   };
-  const sheet = (nu: number, nv: number, color: RGB, at: (u: number, v: number) => [phi: number, y: number, out: number], seed: number, open: (u: number, v: number) => number) => {
+  const sheet = (nu: number, nv: number, color: RGB, at: (u: number, v: number) => [phi: number, y: number, out: number], seed: number, open: (u: number, v: number) => number, crease: readonly [number, number] = [3, 0.5]) => {
     const start = m.pos.length / 3;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const [phi, y, out] = at(i / nu, j / nv);
@@ -216,7 +225,7 @@ export function wrapMesh(paperHex: string): Mesh3D {
       m.col.push(...color);
       m.puv.push(i / nu, j / nv, 0, 0.5);
       // The light barely reaches into the folds.
-      openness.push(open(i / nu, j / nv) * clamp(0.82 + 3 * (fold(phi, y, seed) - 1), 0.5, 1));
+      openness.push(open(i / nu, j / nv) * clamp(0.82 + crease[0] * (fold(phi, y, seed) - 1), crease[1], 1));
     }
     const row = nu + 1;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
@@ -238,7 +247,7 @@ export function wrapMesh(paperHex: string): Mesh3D {
     return [phi - 0.5 * over * v, lerp(0, rim, v), 0.035 * over + 0.05 * smooth(0.82, 1, v) + 0.02];
   }, 0.1, (_, v) => 0.5 + 0.5 * smooth(0, 0.4, v) - 0.4 * smooth(0.5, 1, v)); // in the shade of the flowers above
   // Gathered foot.
-  sheet(110, 6, paper, (u, v) => [u * TAU, lerp(0.02, FOOT + 0.045 * (zigzag(u * 11) * 0.5 + 0.5) + 0.015 * zigzag(u * 29), v), 0.005], 0, (_, v) => 0.35 + 0.35 * smooth(0, 0.7, v));
+  sheet(110, 6, foot, (u, v) => [u * TAU, lerp(0.02, FOOT + 0.045 * (zigzag(u * 11) * 0.5 + 0.5) + 0.015 * zigzag(u * 29), v), 0.005], 0, (_, v) => 0.3 + 0.35 * smooth(0, 0.7, v), [5, 0.15]);
   return finish(m, openness);
 }
 

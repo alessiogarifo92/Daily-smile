@@ -1,6 +1,6 @@
 import type { Bouquet, FlowerType, Stem } from '../../shared/flowers';
 import { createRng, pick } from '../../shared/random';
-import { FOOT, RIM, wrapRadius } from './flowerMesh';
+import { headMesh, sprigMesh, wrapMesh, type Mesh3D } from './flowerMesh';
 import { normalize, type Vec3 } from './composition';
 import type { Rect, SprigKind, Variant } from './sprites';
 
@@ -19,6 +19,10 @@ const FULLNESS = 1.75;
 /** Share of that room neighbours must keep once everything has settled. */
 export const SQUEEZE = 0.93;
 const MAX_SPIRES = 6;
+/** Farthest a leaf reaches from the axis: a little past the flowers, or the leaves would keep the camera away. */
+const LEAF_REACH = 1.52;
+/** Tip of a sprig's last leaf, for each unit of its length. */
+const SPRIG_TIP = 1.2;
 
 interface Species {
   /** Radius of the mesh across the flower, and the height of its heart above the cut end. */
@@ -32,8 +36,6 @@ interface Species {
   upright: number;
   /** Lowest place, degrees from the top of the dome: the last ones lean on the paper's rim. */
   edge: number;
-  /** Height of the tip of flowers taller than wide. */
-  tip?: number;
 }
 const SPECIES: Record<FlowerType, Species> = {
   peonia: { radius: 1.08, heart: 0.42, weight: 1.1, close: 0.84, upright: 0, edge: 87 },
@@ -42,8 +44,8 @@ const SPECIES: Record<FlowerType, Species> = {
   rosa: { radius: 0.84, heart: 0.5, weight: 0.98, close: 0.86, upright: 0, edge: 87 },
   ranuncolo: { radius: 1.02, heart: 0.5, weight: 0.94, close: 0.86, upright: 0, edge: 87 },
   margherita: { radius: 1.03, heart: 0.45, weight: 0.94, close: 0.76, upright: 0, edge: 87 },
-  tulipano: { radius: 0.68, heart: 0.72, weight: 0.8, close: 1.18, upright: 0.6, edge: 80, tip: 1.5 },
-  lavanda: { radius: 0.62, heart: -0.1, weight: 0.9, close: 0.8, upright: 0.4, edge: 70, tip: 1.2 },
+  tulipano: { radius: 0.68, heart: 0.72, weight: 0.8, close: 1.18, upright: 0.6, edge: 80 },
+  lavanda: { radius: 0.62, heart: -0.1, weight: 0.9, close: 0.8, upright: 0.4, edge: 70 },
 };
 
 export interface Head3D {
@@ -80,8 +82,10 @@ export interface Sprig3D {
 export interface Layout3D {
   heads: Head3D[];
   sprigs: Sprig3D[];
-  /** Outline of what is swept when the bouquet turns: [distance from the axis, height]. */
+  /** Outline of what flowers and paper sweep when the bouquet turns: [distance from the axis, height]. */
   outline: [number, number][];
+  /** The same for the leaves, thin and further out. */
+  tips: [number, number][];
 }
 
 interface Bloom {
@@ -253,7 +257,10 @@ export function layoutBouquet3D(bouquet: Pick<Bouquet, 'stems'>): Layout3D {
   const sprigs: Sprig3D[] = [];
   const grow = (from: Vec3, direction: Vec3, length: number) => {
     const n = sprigs.length;
-    sprigs.push({ kind: n % 3 === 1 ? 'euca' : 'ruscus', variant: ((n % 2) + 1) as Variant, position: from, direction, spin: rng() * Math.PI * 2, length: length * (0.9 + rng() * 0.2) });
+    const tip = (l: number) => Math.hypot(from[0] + direction[0] * l * SPRIG_TIP, from[2] + direction[2] * l * SPRIG_TIP);
+    let size = length * (0.9 + rng() * 0.2);
+    while (tip(size) > LEAF_REACH && size > 0.3) size *= 0.95;
+    sprigs.push({ kind: n % 3 === 1 ? 'euca' : 'ruscus', variant: ((n % 2) + 1) as Variant, position: from, direction, spin: rng() * Math.PI * 2, length: size });
   };
   // Leaves lying under the flowers: whatever shows between them is green.
   const turn = rng() * Math.PI * 2;
@@ -276,32 +283,50 @@ export function layoutBouquet3D(bouquet: Pick<Bouquet, 'stems'>): Layout3D {
     const { spot: d } = freest(around, taken);
     grow(onDome(d, -0.24), normalize([d[0], (i % 2 ? -0.02 : 0.3) + rng() * 0.12, d[2]]), i % 2 ? 0.62 : 0.74);
   }
-  return { heads, sprigs, outline: outlineOf(heads, sprigs) };
+  return { heads, sprigs, ...outlinesOf(heads, sprigs) };
 }
 
-/** Height of a slice of the outline. */
-const SLICE = 0.1;
+/** Height of a slice of an outline. */
+const SLICE = 0.03;
 
-function outlineOf(heads: readonly Head3D[], sprigs: readonly Sprig3D[]): [number, number][] {
-  const widest = new Map<number, [number, number]>();
-  const add = (r: number, y: number) => {
-    const slice = Math.round(y / SLICE);
-    const known = widest.get(slice);
-    if (!known || r > known[0]) widest.set(slice, [r, y]);
+/** Collects meshes and keeps the widest point at each height: what they sweep in a full turn. */
+function sweep() {
+  const widest: ([number, number] | undefined)[] = [];
+  return {
+    /** Adds a mesh as it is placed: turned around its own axis, then that axis (+Y) laid along `d`. */
+    add({ position: v }: Pick<Mesh3D, 'position'>, p: Vec3 = [0, 0, 0], d: Vec3 = [0, 1, 0], spin = 0, size = 1): void {
+      const [cos, sin, k] = [Math.cos(spin) * size, Math.sin(spin) * size, 1 / (1 + d[1])];
+      for (let i = 0; i < v.length; i += 3) {
+        const x = v[i]! * cos + v[i + 2]! * sin;
+        const h = v[i + 1]! * size;
+        const z = v[i + 2]! * cos - v[i]! * sin;
+        const lean = (d[0] * x + d[2] * z) * k;
+        const [ax, ay, az] = [p[0] + x + d[0] * (h - lean), p[1] + d[1] * h - d[0] * x - d[2] * z, p[2] + z + d[2] * (h - lean)];
+        const r = Math.sqrt(ax * ax + az * az);
+        const slice = Math.max(0, Math.round((ay + 1) / SLICE)); // nothing hangs as low as -1
+        if (r > (widest[slice]?.[0] ?? -1)) widest[slice] = [r, ay];
+      }
+    },
+    points: () => widest.filter((q) => q !== undefined),
   };
-  const ball = ([x, y, z]: Vec3, r: number) => {
-    for (let k = 0; k < 12; k++) add(Math.abs(Math.hypot(x, z) + r * Math.sin((k * Math.PI) / 6)), y + r * Math.cos((k * Math.PI) / 6));
-  };
-  const along = (p: Vec3, d: Vec3, l: number): Vec3 => [p[0] + d[0] * l, p[1] + d[1] * l, p[2] + d[2] * l];
-  for (const h of heads) {
-    ball(h.heart, h.radius);
-    const tip = SPECIES[h.type].tip;
-    if (tip) ball(along(h.position, h.direction, tip * h.size), h.radius * 0.5);
+}
+
+function outlinesOf(heads: readonly Head3D[], sprigs: readonly Sprig3D[]): Pick<Layout3D, 'outline' | 'tips'> {
+  const [solid, leaves] = [sweep(), sweep()];
+  for (const h of heads) solid.add(headMesh(h.type, h.variant), h.position, h.direction, h.spin, h.size);
+  for (const s of sprigs) leaves.add(sprigMesh(s.kind, s.variant), s.position, s.direction, s.spin, s.length);
+  return { outline: [...solid.points(), ...paper()], tips: leaves.points() };
+}
+
+let paperOutline: [number, number][] | null = null;
+/** Outline of the wrap: always the same, whatever its colour. */
+function paper(): [number, number][] {
+  if (!paperOutline) {
+    const wrap = sweep();
+    wrap.add(wrapMesh('#FFFFFF'));
+    paperOutline = wrap.points();
   }
-  for (const s of sprigs) for (const f of [0.6, 1.05]) ball(along(s.position, s.direction, s.length * f), s.length * 0.16);
-  for (const y of [RIM + 0.12, RIM * 0.6, 0]) add(wrapRadius(Math.min(y, RIM)) + 0.08, y);
-  add(wrapRadius(FOOT) * 1.12, FOOT);
-  return [...widest.values()];
+  return paperOutline;
 }
 
 // ---- Camera ----
@@ -310,20 +335,17 @@ export const FOV = 20;
 /** Angle of the camera from straight above, degrees: at rest, and the range the finger can reach. */
 export const VIEW = { rest: 76, from: 67, to: 87 };
 
-export interface Framing {
-  /** Distance of the camera, and the height on the bouquet's axis it looks at. */
-  distance: number;
-  target: number;
-}
-
 /** Points on a circle that stand in for the swept outline. */
 const RING = Array.from({ length: 48 }, (_, i) => [Math.sin((i / 48) * Math.PI * 2), Math.cos((i / 48) * Math.PI * 2)] as const);
-const MARGIN = { side: 4, top: 4, bottom: 11 };
+const MARGIN = { side: 4, top: 2, bottom: 3 };
+/** How far past the sides the longest leaf may reach as it turns by, as a share of the width. */
+const OVERHANG = 0.04;
+/** Pixels, at depth 1, of a scene unit. */
+const focal = (height: number) => height / 2 / Math.tan((FOV * RAD) / 2);
 
-/** Where the outline lands on the canvas, CSS pixels: for each height, how far it reaches from the middle. */
-function project(outline: readonly [number, number][], { distance, target }: Framing, polar: number, width: number, height: number) {
-  const [s, c] = [Math.sin(polar * RAD), Math.cos(polar * RAD)];
-  const f = height / 2 / Math.tan((FOV * RAD) / 2);
+/** Where an outline lands on the canvas, CSS pixels: for each height, how far it reaches from the middle. */
+function project(outline: readonly [number, number][], distance: number, polar: number, width: number, height: number) {
+  const [s, c, f, target] = [Math.sin(polar * RAD), Math.cos(polar * RAD), focal(height), aimAt(distance, polar, height)];
   const points: [number, number][] = [];
   for (const [r, y] of outline) for (const [x, z] of RING) {
     const up = y - target;
@@ -334,26 +356,30 @@ function project(outline: readonly [number, number][], { distance, target }: Fra
 }
 
 /**
- * The closest camera from which the whole bouquet, however it is turned, stays on the canvas and clear of
- * the text (`avoid`, CSS pixels), its foot at the bottom.
+ * Height on the bouquet's axis to look at from a distance and an angle (degrees from straight above), so
+ * that the nearest point of its foot lands on the bottom margin of a canvas this high.
  */
-export function frameBouquet(outline: readonly [number, number][], width: number, height: number, avoid: readonly Rect[] = []): Framing {
-  const angles = [VIEW.rest, VIEW.from, VIEW.to];
-  let framing: Framing = { distance: 6, target: 1 };
-  for (let k = 0; k < 90; k++) {
-    const distance = 6 * 1.02 ** k;
-    // Look higher until the foot sits on the bottom margin.
-    let [lo, hi] = [-2, 4];
-    for (let i = 0; i < 16; i++) {
-      const target = (lo + hi) / 2;
-      const lowest = Math.max(...project(outline, { distance, target }, VIEW.rest, width, height).map((p) => p[1]));
-      if (lowest > height - MARGIN.bottom) hi = target;
-      else lo = target;
-    }
-    framing = { distance, target: lo };
-    const fits = angles.every((polar) => project(outline, framing, polar, width, height).every(([x, y]) =>
-      x >= MARGIN.side && x <= width - MARGIN.side && y >= MARGIN.top && y <= height && !avoid.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom)));
-    if (fits) break;
+export function aimAt(distance: number, polar: number, height: number): number {
+  const [s, c, k] = [Math.sin(polar * RAD), Math.cos(polar * RAD), (height / 2 - MARGIN.bottom) / focal(height)];
+  let target = Infinity;
+  for (const [r, y] of paper()) if (y < 0) target = Math.min(target, y + (k * (distance - r * s) - r * c) / (s - k * c));
+  return target;
+}
+
+/**
+ * Distance of the closest camera from which the bouquet, however it is turned, stays clear of the text
+ * (`avoid`, CSS pixels) with its flowers and paper on the canvas. Leaves may reach the sides.
+ */
+export function frameBouquet({ outline, tips }: Pick<Layout3D, 'outline' | 'tips'>, width: number, height: number, avoid: readonly Rect[] = []): number {
+  const clear = (points: readonly [number, number][], side: number) => points.every(([x, y]) =>
+    x >= side && x <= width - side && y >= MARGIN.top && y <= height && !avoid.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom));
+  const fits = (distance: number) => [VIEW.rest, VIEW.from, VIEW.to].every((polar) =>
+    clear(project(outline, distance, polar, width, height), MARGIN.side) && clear(project(tips, distance, polar, width, height), -OVERHANG * width));
+  let [near, far] = [5, 36];
+  for (let k = 0; k < 12; k++) {
+    const middle = Math.sqrt(near * far);
+    if (fits(middle)) far = middle;
+    else near = middle;
   }
-  return framing;
+  return far;
 }

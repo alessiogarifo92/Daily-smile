@@ -113,7 +113,9 @@ body {
 #view-oggi { flex: none; min-height: calc(100vh - env(safe-area-inset-top)); min-height: calc(100svh - env(safe-area-inset-top)); padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 /* The stage starts beside the greeting: the layout keeps the flowers clear of its text and of the date. */
 .stage-wrap { position: relative; flex: 1 0 auto; height: 284px; max-height: 408px; margin: -28px -16px 0; }
-@media (min-width: 480px) { .stage-wrap { height: 312px; } } /* shorter messages here: room for a taller bouquet */
+@media (min-width: 480px) and (min-height: 860px) { .stage-wrap { height: 312px; } } /* shorter messages here: room for a taller bouquet */
+/* Low screens: the message comes first. */
+@media (max-height: 780px) { .stage-wrap { height: 236px; } }
 .stage { position: relative; width: 100%; height: 100%; touch-action: pan-y; }
 .stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 /* Watercolour backdrop: one mask, coloured by the theme (a peach wash would turn to mud on navy). */
@@ -130,8 +132,10 @@ body {
   display: flex; flex-direction: column; gap: 10px;
   animation: card-in 0.9s 0.5s both cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+@media (max-height: 680px) { .top { padding-top: 4px; } .greeting { margin-top: 2px; } .card { padding-top: 14px; } }
 @keyframes card-in { from { transform: translateY(24px) rotate(-1.5deg); opacity: 0; } to { transform: none; opacity: 1; } }
-.card-kicker { margin: 0; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--paper-muted); font-weight: 700; }
+/* The date is already above the bouquet: the card's title is for screen readers only. */
+.card-kicker { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .message { margin: 0; font-family: 'Caveat', cursive; font-weight: 500; font-size: 31px; line-height: 1.12; }
 .bouquet-desc { margin: 0; font-size: 14px; color: var(--paper-muted); }
 .card-foot { display: flex; align-items: center; justify-content: space-between; }
@@ -142,10 +146,11 @@ body {
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .meaning-link {
-  align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0 -10px;
-  color: var(--sign); font-weight: 700; font-size: 15px; text-decoration: underline; text-underline-offset: 3px;
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -10px 0 -10px;
+  color: var(--sign); font-weight: 700; font-size: 15px; text-decoration: none;
 }
-.meaning-link::after { content: ' →'; white-space: pre; }
+.meaning-link svg { flex: none; }
+.meaning-link span { text-decoration: underline; text-underline-offset: 3px; }
 /* Until the daily notification is on: a perforated strip at the foot of the card. */
 .invite {
   display: flex; align-items: center; gap: 8px; min-height: 44px; margin: -4px 0 -8px; padding-top: 6px;
@@ -155,7 +160,7 @@ body {
 .invite[hidden] { display: none; }
 .invite svg { flex: none; }
 .invite span { text-decoration: underline; text-underline-offset: 3px; }
-.invite::after { content: '→'; margin-left: auto; font-size: 18px; }
+.invite svg:last-child { margin-left: auto; }
 
 /* Language of flowers */
 .meanings-today, .meanings-all { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
@@ -240,7 +245,7 @@ body {
   display: grid; place-items: center; font-size: 12px; background: var(--coral); color: var(--on-coral);
 }
 .flower-card:has(input:focus-visible) { outline: 2px solid var(--coral); outline-offset: 2px; }
-.color-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px 8px; padding-top: 6px; }
+.color-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding-top: 6px; }
 .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .swatch {
   position: relative; width: 48px; height: 48px; border-radius: 14px; cursor: pointer;
@@ -270,17 +275,23 @@ body {
 .segmented input:checked + span { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
 .segmented input:focus-visible + span { outline: 2px solid var(--coral); outline-offset: 2px; }
 /* Under the bouquet: one slim pill. Each choice answers over the full 44px, the pill looks 34px high. */
-.style-switch { position: relative; flex: none; align-self: center; gap: 0; padding: 0 3px; font-weight: 700; }
+.style-switch { position: relative; flex: none; align-self: center; gap: 0; margin-bottom: 8px; padding: 0 3px; font-weight: 700; }
 .style-switch::before { content: ''; position: absolute; inset: 3px 0 7px; border-radius: 17px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
 .style-switch label { position: relative; flex: none; min-width: 72px; }
 .style-switch span { position: relative; z-index: 0; border: none; padding: 0 14px 4px; font-size: 14px; color: var(--muted); }
 .style-switch span::before { content: ''; position: absolute; z-index: -1; inset: 6px 0 10px; border-radius: 14px; transition: background-color 0.15s; }
 .style-switch input:checked + span { background: none; color: var(--bg); }
 .style-switch input:checked + span::before { background: var(--ink); }
+/* By day a soft tint is enough: a dark pill would weigh more than the bouquet. */
+:root:is([data-phase='mattina'], [data-phase='pomeriggio']) .style-switch input:checked + span { color: var(--ink); }
+:root:is([data-phase='mattina'], [data-phase='pomeriggio']) .style-switch input:checked + span::before { background: color-mix(in srgb, var(--ink) 14%, var(--surface)); }
 .style-switch input:focus-visible + span { outline: none; }
 .style-switch input:focus-visible + span::before { outline: 2px solid var(--coral); outline-offset: 2px; }
 
 .status { min-height: 1.4em; margin: 0; font-size: 15px; color: var(--muted); }
+/* Nothing to say, no room taken; not display: none, which would silence the live region. */
+.status:empty { position: absolute; min-height: 0; }
+.style-status:not(:empty) { margin: 0 0 8px; text-align: center; text-wrap: balance; font-size: 14px; }
 .primary {
   height: 54px; border-radius: 14px; border: none; cursor: pointer;
   background: var(--coral); color: var(--on-coral); font: 700 17px 'Karla', sans-serif;
@@ -294,8 +305,10 @@ body {
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
 }
+:root:is([data-phase='sera'], [data-phase='notte']) .tabs { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+/* Three buttons and two gaps fill the column, never more. */
 .tabs a {
-  flex: 0 1 200px; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  flex: 0 1 calc((480px - 32px - 16px) / 3); min-height: 44px; display: flex; align-items: center; justify-content: center;
   border-radius: 12px; text-decoration: none; color: var(--muted); font-weight: 700;
 }
 .tabs a[aria-current='page'] { color: var(--ink); background: var(--surface); }

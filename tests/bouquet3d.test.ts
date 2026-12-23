@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FLOWER_COLORS, FLOWER_TYPES, composeBouquet, type FlowerType } from '../shared/flowers';
 import { hexLinear } from '../scripts/sprites/geometry.mjs';
 import { FOOT, RIM, bakeOpenness, headMesh, moundMesh, petalPalette, ribbonMesh, sprigMesh, wrapMesh, wrapRadius, type Mesh3D } from '../web/src/flowerMesh';
-import { DOME, SQUEEZE, VIEW, frameBouquet, layoutBouquet3D, type Layout3D } from '../web/src/layout3d';
+import { DOME, SQUEEZE, VIEW, aimAt, frameBouquet, layoutBouquet3D, type Layout3D } from '../web/src/layout3d';
 
 const TYPES = FLOWER_TYPES.map((f) => f.id);
 const COLORS = FLOWER_COLORS.map((c) => c.id);
@@ -54,15 +54,45 @@ describe('3D meshes', () => {
   });
 });
 
+describe('wrapping paper', () => {
+  it('wears the colour of the sheet, with a pale tissue inside and a darker foot with deep folds', () => {
+    const { position, tint } = wrapMesh('#B4895C');
+    const light = (from: number, to: number) => {
+      const out: number[] = [];
+      for (let i = 0; i < position.length / 3; i++) if (position[i * 3 + 1]! > from && position[i * 3 + 1]! < to) out.push((tint[i * 4]! + tint[i * 4 + 1]! + tint[i * 4 + 2]!) * tint[i * 4 + 3]!);
+      return out.sort((a, b) => a - b);
+    };
+    const middle = (xs: number[]) => xs[Math.floor(xs.length / 2)]!;
+    const [foot, sheet, rim] = [light(FOOT - 0.02, -0.12), light(0.2, 0.45), light(RIM + 0.05, RIM + 0.2)];
+    expect(middle(foot)).toBeLessThan(middle(sheet) * 0.75);
+    expect(foot[Math.floor(foot.length * 0.1)]!, 'inside a fold').toBeLessThan(foot[Math.floor(foot.length * 0.9)]! * 0.5);
+    expect(middle(rim)).toBeGreaterThan(middle(sheet) * 1.5);
+  });
+});
+
 describe('petal colours', () => {
   it('give the body of the petal exactly the chosen colour, with a gradient around it', () => {
-    for (const type of TYPES.filter((t) => t !== 'lavanda')) for (const c of FLOWER_COLORS) {
+    for (const type of TYPES.filter((t) => t !== 'lavanda')) for (const c of FLOWER_COLORS.filter((x) => x.id !== 'sole')) {
       const [base, body, edge] = petalPalette(type, c.hex);
       hexLinear(c.hex).forEach((v, k) => expect(body[k], `${type} ${c.id}`).toBeCloseTo(v, 5));
       expect(base, `${type} ${c.id}`).not.toEqual(body);
       expect(edge, `${type} ${c.id}`).not.toEqual(body);
       for (const ink of petalPalette(type, c.hex)) for (const v of ink) expect(v >= 0 && v <= 1, `${type} ${c.id}`).toBe(true);
     }
+  });
+  it('lift yellow, petals and ribbon: its shade would turn them to mustard', () => {
+    const sole = hexLinear('#FFC845');
+    const luminance = ([r, g, b]: number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    for (const type of TYPES.filter((t) => t !== 'lavanda')) {
+      const [base, body, edge] = petalPalette(type, '#FFC845');
+      expect(luminance(body), type).toBeGreaterThan(luminance(sole) * 1.05);
+      expect(luminance(base), type).toBeLessThan(luminance(body));
+      expect(luminance(edge), type).toBeGreaterThan(luminance(body));
+      expect(petalPalette(type, '#ffc845'), type).toEqual([base, body, edge, petalPalette(type, '#FFC845')[3]]);
+    }
+    const colour = (hex: string) => [...ribbonMesh(hex).tint.slice(0, 3)];
+    expect(luminance(colour('#FFC845'))).toBeGreaterThan(luminance(sole) * 1.05);
+    colour('#C0283C').forEach((v, k) => expect(v).toBeCloseTo(hexLinear('#C0283C')[k]!, 5));
   });
   it('make up a palette for a colour the sprites do not have', () => {
     const [base, body, edge] = petalPalette('rosa', '#336699');
@@ -156,45 +186,74 @@ describe('3D arrangement', () => {
 
 describe('3D camera', () => {
   const FOV_RAD = (20 * Math.PI) / 180;
+  const RAD = Math.PI / 180;
   /** Greeting and date at the top left of the stage, canvas coordinates; the view asks for some air around them. */
   const TEXT = [{ left: 16, top: -56, right: 194, bottom: -10 }, { left: 16, top: 0, right: 172, bottom: 20 }];
   const AIRY = TEXT.map((t) => ({ left: t.left - 6, top: t.top - 4, right: t.right + 6, bottom: t.bottom + 4 }));
-  /** Pixels of the swept outline, seen from a polar angle: worked out with a plain look-at camera. */
-  const seen = (layout: Layout3D, { distance, target }: { distance: number; target: number }, polar: number, w: number, h: number) => {
+  const STAGES = [[360, 236], [390, 304], [430, 408], [480, 312], [480, 408]] as const;
+  const TILTS = [VIEW.from, 71, VIEW.rest, 82, VIEW.to];
+  /** Pixels of a swept outline, seen from a polar angle: worked out with a plain look-at camera. */
+  const seen = (outline: Layout3D['outline'], distance: number, polar: number, w: number, h: number) => {
     const f = h / 2 / Math.tan(FOV_RAD / 2);
-    const p = (polar * Math.PI) / 180;
-    return layout.outline.flatMap(([r, y]) => Array.from({ length: 90 }, (_, i) => {
+    const target = aimAt(distance, polar, h);
+    const p = polar * RAD;
+    return outline.flatMap(([r, y]) => Array.from({ length: 90 }, (_, i) => {
       const a = (i / 90) * Math.PI * 2;
       const [x, up, z] = [r * Math.sin(a), y - target, r * Math.cos(a)];
       const depth = distance - (z * Math.sin(p) + up * Math.cos(p));
       return [w / 2 + (x * f) / depth, h / 2 - ((up * Math.sin(p) - z * Math.cos(p)) * f) / depth] as const;
     }));
   };
+  const onText = (x: number, y: number) => TEXT.some((t) => x > t.left && x < t.right && y > t.top && y < t.bottom);
 
-  it('keeps the bouquet on the canvas and off the text from every angle, its foot at the bottom', () => {
-    for (const [w, h] of [[360, 276], [390, 276], [430, 360], [480, 276]] as const) for (const flowers of [TYPES, ['lavanda'], ['rosa', 'peonia']] as FlowerType[][]) {
+  it('keeps flowers and paper on the canvas and everything off the text from every angle, the foot at the bottom', () => {
+    for (const [w, h] of STAGES) for (const flowers of [TYPES, ['lavanda'], ['rosa', 'peonia']] as FlowerType[][]) {
       const layout = layoutBouquet3D(bouquetOf(flowers, DAYS[1]!));
-      const framing = frameBouquet(layout.outline, w, h, AIRY);
+      const distance = frameBouquet(layout, w, h, AIRY);
       const name = `${flowers.join('+')} at ${w}x${h}`;
-      for (const polar of [VIEW.rest, VIEW.from, VIEW.to]) for (const [x, y] of seen(layout, framing, polar, w, h)) {
-        if (x < 3 || x > w - 3 || y < 3 || y > h + 1) throw new Error(`${name} from ${polar}: ${x.toFixed(0)},${y.toFixed(0)} off the canvas`);
-        if (TEXT.some((t) => x > t.left && x < t.right && y > t.top && y < t.bottom)) throw new Error(`${name} from ${polar}: ${x.toFixed(0)},${y.toFixed(0)} on the text`);
+      for (const polar of TILTS) {
+        const solid = seen(layout.outline, distance, polar, w, h);
+        for (const [x, y] of solid) {
+          if (x < 3 || x > w - 3 || y < 1 || y > h) throw new Error(`${name} from ${polar}: ${x.toFixed(0)},${y.toFixed(0)} off the canvas`);
+          if (onText(x, y)) throw new Error(`${name} from ${polar}: ${x.toFixed(0)},${y.toFixed(0)} on the text`);
+        }
+        // Leaf tips reach the sides, at most a hair past them.
+        for (const [x, y] of seen(layout.tips, distance, polar, w, h)) {
+          if (x < -0.045 * w || x > 1.045 * w || y < 1) throw new Error(`${name} from ${polar}: leaf at ${x.toFixed(0)},${y.toFixed(0)}`);
+          if (onText(x, y)) throw new Error(`${name} from ${polar}: leaf at ${x.toFixed(0)},${y.toFixed(0)} on the text`);
+        }
+        const foot = h - Math.max(...solid.map(([, y]) => y));
+        expect(foot, `${name} from ${polar}`).toBeGreaterThan(1.5);
+        expect(foot, `${name} from ${polar}`).toBeLessThan(6);
       }
-      const foot = Math.max(...seen(layout, framing, VIEW.rest, w, h).map(([, y]) => y));
-      expect(h - foot, name).toBeGreaterThan(8);
-      expect(h - foot, name).toBeLessThan(16);
     }
   });
 
+  it('fills the height the text leaves: leaves at the sides do not hold it back', () => {
+    for (const [w, h] of STAGES) for (const day of DAYS) {
+      const layout = layoutBouquet3D(bouquetOf(['rosa', 'tulipano', 'ranuncolo', 'girasole'], day));
+      const ys = seen(layout.outline, frameBouquet(layout, w, h, AIRY), VIEW.rest, w, h).map(([, y]) => y);
+      const below = h - AIRY[1]!.bottom;
+      expect((Math.max(...ys) - Math.min(...ys)) / below, `${w}x${h}, ${day}`).toBeGreaterThan(0.88);
+    }
+  });
+
+  it('tells the leaves from the flowers and the paper', () => {
+    const layout = layoutBouquet3D(bouquetOf(TYPES, DAYS[1]!));
+    const reach = (o: Layout3D['outline']) => Math.max(...o.map(([r]) => r));
+    expect(reach(layout.tips)).toBeGreaterThan(reach(layout.outline));
+    for (const h of layout.heads) expect(reach(layout.outline)).toBeGreaterThan(Math.hypot(h.heart[0], h.heart[2]));
+  });
+
   it('comes closer when there is no text to avoid', () => {
-    const { outline } = layoutBouquet3D(bouquetOf(TYPES, DAYS[1]!));
-    expect(frameBouquet(outline, 390, 276).distance).toBeLessThan(frameBouquet(outline, 390, 276, AIRY).distance);
+    const layout = layoutBouquet3D(bouquetOf(TYPES, DAYS[1]!));
+    expect(frameBouquet(layout, 390, 276)).toBeLessThan(frameBouquet(layout, 390, 276, AIRY));
   });
 
   it('gives up at a finite distance when the text covers the whole stage', () => {
-    const { outline } = layoutBouquet3D(bouquetOf(['rosa'], DAYS[0]!));
-    const { distance, target } = frameBouquet(outline, 390, 276, [{ left: 0, top: 0, right: 390, bottom: 276 }]);
+    const layout = layoutBouquet3D(bouquetOf(['rosa'], DAYS[0]!));
+    const distance = frameBouquet(layout, 390, 276, [{ left: 0, top: 0, right: 390, bottom: 276 }]);
     expect(distance).toBeLessThan(40);
-    expect(Number.isFinite(target)).toBe(true);
+    expect(Number.isFinite(aimAt(distance, VIEW.rest, 276))).toBe(true);
   });
 });

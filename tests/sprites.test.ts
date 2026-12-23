@@ -27,8 +27,8 @@ const SELECTIONS: BouquetPreferences[] = [
 ];
 const SAMPLE: Bouquet[] = SELECTIONS.flatMap((p) => days(12).map((d) => composeBouquet(p, d)));
 
-/** Canvas sizes of the stage at 360x640, 390x844, 430x932 and on a desktop, with the longest date over it. */
-const STAGES = [[360, 280], [390, 340], [430, 400], [480, 400]] as const;
+/** Canvas sizes of the stage at 360x640, 360x800, 390x844, 430x932 and on a desktop, with the longest date over it. */
+const STAGES = [[360, 236], [360, 280], [390, 340], [430, 400], [480, 400]] as const;
 const DATE: Rect = { left: 16, top: 2, right: 190, bottom: 21 };
 
 const overlap = (a: { x: number; y: number; radius: number }, b: { x: number; y: number; radius: number }) => Math.hypot(a.x - b.x, a.y - b.y) / (a.radius + b.radius);
@@ -197,7 +197,9 @@ describe('sprite layout', () => {
         expect(inside(DATE, p.x, p.y), `${b.dateKey}: ${p.x.toFixed()},${p.y.toFixed()} over the date`).toBe(false);
       }
       const width = Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x));
-      expect(width / w, b.dateKey).toBeGreaterThan(0.78);
+      // On the lowest stage it is the height that fills up.
+      const tall = h < 280 ? (l.foot - Math.min(...points.map((p) => p.y))) / h : 0;
+      expect(Math.max(width / w, tall), b.dateKey).toBeGreaterThan(0.78);
       // The foot of the paper stands inside the canvas, above the message card.
       expect(l.foot).toBeLessThanOrEqual(h);
       expect(l.foot).toBeGreaterThan(h * 0.93);
