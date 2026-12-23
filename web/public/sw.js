@@ -1,6 +1,7 @@
 /* Daily Smile service worker: offline shell + daily push notification. */
-// Bump on every change to non-hashed files (icons, manifest, flower sprites) so old copies are dropped.
-const CACHE = 'daily-smile-v4';
+// Bump on every change to non-hashed files (icons, manifest) so old copies are dropped.
+// Flower sprites carry their version in the address (?v=…): a new one replaces the older copy below.
+const CACHE = 'daily-smile-v5';
 
 /** Same-origin build assets (/assets/…) the shell page loads: script, stylesheet, preloads. */
 function shellAssets(html) {
@@ -52,9 +53,13 @@ self.addEventListener('fetch', (event) => {
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok) {
+          // The server answers a missing file with the app page: never keep that in its place.
+          if (res.ok && !(res.headers.get('Content-Type') || '').includes('text/html')) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            caches.open(CACHE).then(async (c) => {
+              if (url.pathname.startsWith('/sprites/')) await c.delete(req, { ignoreSearch: true });
+              await c.put(req, copy);
+            });
           }
           return res;
         }),

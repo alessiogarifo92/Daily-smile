@@ -1,6 +1,6 @@
 # Daily Smile
 
-Ogni giorno un messaggio gentile e un bouquet di fiori in 3D, sempre diverso, composto con i fiori e i colori che preferisci. La notifica arriva all'orario che scegli tu. Funziona dal browser e si installa sul telefono come app (PWA).
+Ogni giorno un messaggio gentile e un bouquet di fiori sempre diverso, in stile fotografico, acquerello o 3D, composto con i fiori e i colori che preferisci. La notifica arriva all'orario che scegli tu. Funziona dal browser e si installa sul telefono come app (PWA).
 
 ## Sviluppo
 
@@ -10,6 +10,23 @@ npm install
 npm run dev                    # http://localhost:5173 (solo interfaccia)
 npm run verify                 # typecheck + unit test + build + e2e (obbligatorio prima di ogni push)
 ```
+
+## Flower sprites
+
+The *Fotografico* and *Acquerello* styles draw pre-rendered sprites from `web/public/sprites/<style>/`. Both come from the same procedural flowers in `scripts/sprites/geometry.mjs`, which the *3D* style also builds in the browser (with the `lite` option, that sprites do not use): a change there shows in all three; variants, sizes and colours are listed in `catalogue.mjs` and `names.mjs`. They are committed: run the generators only after changing a flower, a colour or a variant. `--only` takes a regular expression on the sprite's name.
+
+```bash
+cd /path/to/Daily-smile        # the folder of your clone
+# Watercolour: about 2 minutes, uses Playwright's Chromium
+node scripts/sprites/watercolour/render.mjs [--only '^rosa-']
+# Photo: about 1 hour on 4 cores, needs Python with: pip install bpy numpy pillow
+node scripts/sprites/photo/export.mjs /tmp/meshes
+python3 scripts/sprites/photo/render.py /tmp/meshes web/public/sprites/fotografico [--only '^rosa-']
+# Several sprites side by side
+python3 scripts/sprites/sheet.py /tmp/sheet.png 9 200 '#F7EEE4' web/public/sprites/acquerello/rosa-*-1.webp
+```
+
+Without `--only`, `render.py` skips the files that already exist, so an interrupted run can be resumed; delete the old ones to start over. `render.py ... --calibrate` measures the colours again and rewrites `calibration.json`. Then check with `npx playwright test e2e/colors.spec.ts`. The address of every sprite changes with its content, so there is no cache to bump.
 
 ## Deploy su Cloudflare (automatico da GitHub Actions, gratuito)
 

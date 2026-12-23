@@ -21,12 +21,18 @@ export interface Preferences {
   lang: LangSetting;
   /** Each flower only in colours it has in nature. */
   realistic: boolean;
-  /** How flowers are drawn: pre-rendered realistic sprites, or the interactive 3D model. */
+  /** How flowers are drawn: photo-like or watercolour sprites, or the interactive 3D model. */
   style: FlowerStyle;
 }
 
-export type FlowerStyle = 'realistico' | '3d';
-const STYLES: readonly FlowerStyle[] = ['realistico', '3d'];
+export const FLOWER_STYLES = ['fotografico', 'acquerello', '3d'] as const;
+export type FlowerStyle = (typeof FLOWER_STYLES)[number];
+
+/** Stored style; 'realistico' is the name "fotografico" had before there were two sprite styles. */
+function readStyle(v: unknown): FlowerStyle | null {
+  if (v === 'realistico') return 'fotografico';
+  return FLOWER_STYLES.includes(v as FlowerStyle) ? (v as FlowerStyle) : null;
+}
 
 export const STORAGE_KEY = 'daily-smile:prefs:v1';
 
@@ -39,7 +45,7 @@ export function defaultPreferences(): Preferences {
     theme: 'auto',
     lang: 'auto',
     realistic: true,
-    style: 'realistico',
+    style: 'fotografico',
   };
 }
 
@@ -62,7 +68,7 @@ export function sanitizePreferences(raw: unknown): Preferences {
     theme: THEMES.includes(r.theme as ThemeMode) ? (r.theme as ThemeMode) : d.theme,
     lang: LANG_SETTINGS.includes(r.lang as LangSetting) ? (r.lang as LangSetting) : d.lang,
     realistic: typeof r.realistic === 'boolean' ? r.realistic : d.realistic,
-    style: STYLES.includes(r.style as FlowerStyle) ? (r.style as FlowerStyle) : d.style,
+    style: readStyle(r.style) ?? d.style,
   };
 }
 

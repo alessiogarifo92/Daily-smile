@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 test.use({ timezoneId: 'Europe/Rome', locale: 'it-IT' });
 // Every test except the English one below runs on an Italian phone.
@@ -14,6 +14,12 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => {
   expect(errors, 'console errors').toEqual([]);
 });
+
+/** Failed downloads a test causes on purpose; any other error, an uncaught one above all, still counts. */
+function dropNetworkErrors() {
+  const failed = /^Failed to load resource: net::ERR_(FAILED|INTERNET_DISCONNECTED)/;
+  errors.splice(0, Infinity, ...errors.filter((e) => !failed.test(e)));
+}
 
 async function openAt(page: Page, isoLocal: string, path = '/') {
   await page.clock.setFixedTime(new Date(isoLocal));
@@ -134,7 +140,7 @@ test('flowers and colours save on their own and the preview follows, with realis
   await expect(page.locator('#bouquet-desc')).not.toContainText('rose');
 });
 
-test('flower style: realistic flowers in 2D, 3D on request, every flower in 2D', async ({ page }) => {
+test('flower style: photographic by default, watercolour and 3D on request, every flower in 2D', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('daily-smile:prefs:v1', JSON.stringify({ flowers: ['rosa'], colors: ['rosso', 'panna'] }));
   });
@@ -142,28 +148,164 @@ test('flower style: realistic flowers in 2D, 3D on request, every flower in 2D',
   const stage = page.locator('#stage');
   await expect(stage).toHaveAttribute('data-renderer', '2d');
   await expect(stage.locator('canvas')).toHaveCount(1);
+  await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'fotografico');
 
   // Switch to 3D in Preferences: no reload, the Today tab redraws in 3D.
   await page.getByRole('link', { name: 'Preferenze' }).click();
-  await expect(page.getByLabel('Realistico')).toBeChecked();
-  await page.getByText('3D interattivo', { exact: true }).click();
+  await expect(page.getByLabel('Fotografico')).toBeChecked();
+  await page.locator('#style-list').getByText('3D', { exact: true }).click();
   await expect(page.locator('#pick-status')).toHaveText('Salvato ✓');
   await page.getByRole('link', { name: 'Oggi' }).click();
   await expect(stage).toHaveAttribute('data-renderer', '3d', { timeout: 30_000 });
   await expect(stage.locator('canvas')).toHaveCount(1);
 
-  // Back to realistic, then add gerberas and peonies: every flower has sprites, so it stays in 2D
+  // On to watercolour, then add gerberas and peonies: every flower has sprites, so it stays in 2D
   // (the 3D fallback for a stem without sprites is covered by the unit tests).
   await page.getByRole('link', { name: 'Preferenze' }).click();
-  await page.getByText('Realistico', { exact: true }).click();
+  const sprites: string[] = [];
+  const downloading = new Set<Request>();
+  page.on('request', (r) => {
+    if (!r.url().includes('/sprites/')) return;
+    sprites.push(new URL(r.url()).pathname + new URL(r.url()).search);
+    downloading.add(r);
+  });
+  page.on('requestfinished', (r) => downloading.delete(r));
+  page.on('requestfailed', (r) => downloading.delete(r));
+  await page.locator('#style-list').getByText('Acquerello', { exact: true }).click();
   await page.getByRole('link', { name: 'Oggi' }).click();
   await expect(stage).toHaveAttribute('data-renderer', '2d');
+  await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'acquerello');
+  // Only the chosen style is downloaded, at an address that changes with its content.
+  expect(sprites.length).toBeGreaterThan(5);
+  for (const s of sprites) expect(s).toMatch(/^\/sprites\/acquerello\/[a-z0-9-]+\.webp\?v=[0-9a-f]{10}$/);
   await page.getByRole('link', { name: 'Preferenze' }).click();
   await page.getByLabel('Gerbere', { exact: true }).check();
   await page.getByLabel('Peonie', { exact: true }).check();
   await page.getByLabel('Rose', { exact: true }).uncheck();
   await page.getByRole('link', { name: 'Oggi' }).click();
+  // The stage was already in 2D: only the requests tell when the new flowers are being fetched.
+  await expect.poll(() => sprites.some((s) => s.includes('/peonia-') || s.includes('/gerbera-')), { message: 'sprites of the new flowers' }).toBe(true);
+  // Leaving now would cut their downloads short ('networkidle' fires once per page load, so it would not wait).
+  await expect.poll(() => downloading.size, { message: 'sprites still downloading' }).toBe(0);
   await expect(stage).toHaveAttribute('data-renderer', '2d', { timeout: 30_000 });
+});
+
+test('the control under the bouquet changes the style and agrees with Preferences', async ({ page }) => {
+  await openAt(page, '2026-10-10T10:00:00+02:00');
+  const stage = page.locator('#stage');
+  const group = page.getByRole('radiogroup', { name: 'Stile dei fiori' });
+  await expect(group.getByRole('radio')).toHaveCount(3);
+  const onToday = (name: string) => group.getByRole('radio', { name, exact: true });
+  await expect(onToday('Foto')).toBeChecked();
+
+  // A tap: redrawn in place, and Preferences says the same.
+  await group.getByText('Acquerello', { exact: true }).click();
+  await expect(onToday('Acquerello')).toBeChecked();
+  await expect(onToday('Foto')).not.toBeChecked();
+  await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'acquerello');
+  await expect(stage).toHaveAttribute('data-renderer', '2d');
+
+  // The keyboard: one stop for the whole group, the arrows choose.
+  await onToday('Acquerello').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(onToday('3D')).toBeFocused();
+  await expect(onToday('3D')).toBeChecked();
+  await expect(stage).toHaveAttribute('data-renderer', '3d', { timeout: 30_000 });
+  await page.keyboard.press('Tab');
+  await expect(group.locator(':focus')).toHaveCount(0);
+
+  // From Preferences back to Today, and it is remembered.
+  await page.getByRole('link', { name: 'Preferenze' }).click();
+  const inPreferences = page.locator('#style-list');
+  await expect(inPreferences.getByRole('radio', { name: '3D' })).toBeChecked();
+  await inPreferences.getByText('Acquerello', { exact: true }).click();
+  await page.getByRole('link', { name: 'Oggi' }).click();
+  await expect(onToday('Acquerello')).toBeChecked();
+  await page.reload();
+  await expect(onToday('Acquerello')).toBeChecked();
+});
+
+test('changing style while Today is open redraws the bouquet in place', async ({ page }) => {
+  await openAt(page, '2026-10-10T10:00:00+02:00');
+  const stage = page.locator('#stage');
+  const pick = (style: string) => page.locator(`input[name=style][value='${style}']`).evaluate((el: HTMLInputElement) => el.click());
+  const description = await page.locator('#bouquet-desc').textContent();
+  await expect.poll(() => bouquetDrawn(page)).toBe(true);
+  for (const [style, renderer] of [['acquerello', '2d'], ['3d', '3d'], ['fotografico', '2d']] as const) {
+    await pick(style);
+    await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', style, { timeout: 30_000 });
+    await expect(stage).toHaveAttribute('data-renderer', renderer, { timeout: 30_000 });
+    await expect(stage.locator('canvas')).toHaveCount(1);
+    await expect.poll(() => bouquetDrawn(page), { timeout: 30_000 }).toBe(true);
+    await expect(page.locator('#bouquet-desc')).toHaveText(description!);
+  }
+  // In a hurry: the last choice wins, however long the others take to load.
+  for (const style of ['3d', 'acquerello', '3d', 'fotografico']) await pick(style);
+  await page.waitForTimeout(3000);
+  await expect(stage).toHaveAttribute('data-renderer', '2d');
+  await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'fotografico');
+  await expect(stage.locator('canvas')).toHaveCount(1);
+});
+
+for (const [style, name, files] of [['3d', '3D', '**/assets/bouquet3d-*.js'], ['acquerello', 'Acquerello', '**/sprites/acquerello/**']] as const) {
+  test(`a style that cannot be loaded (${name}) leaves the previous bouquet and says so`, async ({ page, context }) => {
+    await openAt(page, '2026-10-10T10:00:00+02:00');
+    const stage = page.locator('#stage');
+    const onToday = page.locator('#style-switch');
+    const status = page.locator('#style-status');
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('daily-smile:prefs:v1')!).style);
+    await expect(stage).toHaveAttribute('data-renderer', '2d');
+    await expect.poll(() => bouquetDrawn(page)).toBe(true);
+    await expect(status).toBeEmpty();
+    const canvas = await stage.locator('canvas').elementHandle();
+
+    await context.route(files, (r) => r.abort('internetdisconnected')); // the service worker's requests too
+    await onToday.getByText(name, { exact: true }).click();
+    await expect(status).toHaveText('Non riesco a caricare i fiori. Controlla la connessione e riprova.');
+    expect(await canvas!.evaluate((el) => el.isConnected), 'the same bouquet is still there').toBe(true);
+    await expect(stage.locator('canvas')).toHaveCount(1);
+    await expect(stage).toHaveAttribute('data-renderer', '2d');
+    await expect(page.locator('#stage-fallback')).toBeHidden();
+    await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', 'fotografico');
+    await expect(onToday.getByRole('radio', { name: 'Foto' })).toBeChecked();
+    expect(await page.locator('input[name=style]:checked').getAttribute('value')).toBe('fotografico');
+    expect(await saved()).toBe('fotografico');
+
+    // From Preferences: the failure shows on Today, where the bouquet is.
+    await page.getByRole('link', { name: 'Preferenze' }).click();
+    await page.locator('#style-list').getByText(name, { exact: true }).click();
+    await page.getByRole('link', { name: 'Oggi' }).click();
+    await expect(status).not.toBeEmpty();
+    await expect(onToday.getByRole('radio', { name: 'Foto' })).toBeChecked();
+    expect(await saved()).toBe('fotografico');
+
+    // Back online the same choice works.
+    await context.unroute(files);
+    dropNetworkErrors();
+    await onToday.getByText(name, { exact: true }).click();
+    await expect(page.locator('#view-oggi')).toHaveAttribute('data-style', style);
+    await expect(stage).toHaveAttribute('data-renderer', style === '3d' ? '3d' : '2d', { timeout: 30_000 });
+    await expect.poll(() => canvas!.evaluate((el) => el.isConnected)).toBe(false);
+    await expect(status).toBeEmpty();
+    expect(await saved()).toBe(style);
+  });
+}
+
+test('opened offline with nothing in the cache, Today keeps the message and says the flowers are missing', async ({ page, context }) => {
+  await context.route(/\/sprites\/|\/assets\/bouquet3d-/, (r) => r.abort('internetdisconnected'));
+  await page.clock.setFixedTime(new Date('2026-10-10T10:00:00+02:00'));
+  await page.goto('/');
+  await expect(page.locator('#stage')).toHaveAttribute('data-renderer', 'none');
+  await expect(page.locator('#style-status')).toHaveText('Non riesco a caricare i fiori. Controlla la connessione e riprova.');
+  await expect(page.locator('#stage-fallback')).toBeHidden(); // it blames the device
+  await expect(page.locator('#message')).not.toBeEmpty();
+  dropNetworkErrors();
+});
+
+test('who had chosen the old realistic style finds the photographic one', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('daily-smile:prefs:v1', JSON.stringify({ flowers: ['rosa'], colors: ['rosso'], style: 'realistico' })));
+  await openAt(page, '2026-10-10T10:00:00+02:00', '/#/preferenze');
+  await expect(page.getByLabel('Fotografico')).toBeChecked();
 });
 
 test('notification switch is reachable and explains failures instead of crashing', async ({ page, context }) => {
@@ -209,13 +351,19 @@ test('the time is typed on the numeric keypad, in 24h, and out-of-range values a
 test.describe('on an English phone', () => {
   test.use({ locale: 'en-US' });
 
-  test('the app speaks English, and the language can be switched in Preferences', async ({ page }) => {
+  test('the app speaks English, and the language can be switched in Preferences', async ({ page, context }) => {
     await openAt(page, '2026-10-10T08:30:00+02:00');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#greeting')).toHaveText('Good morning');
     await expect(page.locator('#today')).toHaveText('Saturday 10 October');
     await expect(page.locator('#bouquet-desc')).toContainText('Today’s bouquet:');
     await expect(page.getByRole('link', { name: 'Preferences' })).toBeVisible();
+    const styles = page.getByRole('radiogroup', { name: 'Flower style' });
+    for (const name of ['Photo', 'Watercolour', '3D']) await expect(styles.getByRole('radio', { name, exact: true })).toBeVisible();
+    await context.route('**/assets/bouquet3d-*.js', (r) => r.abort('internetdisconnected'));
+    await styles.getByText('3D', { exact: true }).click();
+    await expect(page.locator('#style-status')).toHaveText('The flowers couldn’t be loaded. Check your connection and try again.');
+    dropNetworkErrors();
 
     await page.getByRole('link', { name: 'Preferences' }).click();
     await expect(page.getByRole('heading', { name: 'How do you like your bouquet?' })).toBeVisible();

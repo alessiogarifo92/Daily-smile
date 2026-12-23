@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { MESSAGES, MESSAGES_EN } from '../shared/messages';
 
 // A common phone, no scrolling: the whole card and the notification invite sit above the tab bar.
 test.use({ timezoneId: 'Europe/Rome', locale: 'it-IT', viewport: { width: 390, height: 844 } });
@@ -38,4 +39,33 @@ test('with the notification on there is no invite, only the reminder line', asyn
   await expect(page.locator('#invite')).toBeHidden();
   await expect(page.locator('#next')).toHaveText('Promemoria ogni giorno alle 18:30');
   await aboveTabs(page, page.locator('#share'));
+});
+
+for (const [width, height] of [[360, 640], [390, 664]] as const) {
+  test(`small phone, ${width}x${height}: even the longest message ends above the tab bar`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    // The date above the bouquet already says the day: the card's title is only read aloud.
+    await expect(page.locator('#card-title')).toHaveText('Per te · martedì 13 ottobre');
+    expect((await page.locator('#card-title').boundingBox())!.height).toBeLessThanOrEqual(1);
+    await page.evaluate(() => document.fonts.ready);
+    const tallest = await page.locator('#message').evaluate((el, messages) => {
+      const height = (m: string) => ((el.textContent = m), el.getBoundingClientRect().height);
+      const longest = messages.map((m) => ({ m, h: height(m) })).reduce((a, b) => (b.h > a.h ? b : a)).m;
+      height(longest);
+      return longest;
+    }, [...MESSAGES, ...MESSAGES_EN]);
+    expect(tallest.length).toBeGreaterThan(80);
+    await aboveTabs(page, page.locator('#message'));
+  });
+}
+
+test('the stage is lower on short screens and taller only on wide ones with room to spare', async ({ page }) => {
+  await open(page);
+  // Without the height it gains from a short message.
+  await page.locator('.stage-wrap').evaluate((el) => (el.style.flex = 'none'));
+  for (const [width, height, wanted] of [[390, 664, 236], [600, 700, 236], [1280, 780, 236], [390, 844, 284], [1280, 859, 284], [1280, 860, 312]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('.stage-wrap'), `${width}x${height}`).toHaveCSS('height', `${wanted}px`);
+  }
 });

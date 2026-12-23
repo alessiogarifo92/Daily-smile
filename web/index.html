@@ -14,7 +14,7 @@
 </head>
 <body>
   <div class="app" id="app">
-    <main id="view-oggi" class="view" aria-labelledby="greeting">
+    <main id="view-oggi" class="view" data-style="fotografico" aria-labelledby="greeting">
       <header class="top">
         <div class="brand" role="img" aria-label="Daily Smile">
           <svg class="brand-mark" width="40" height="40" viewBox="0 0 120 120" aria-hidden="true">
@@ -33,12 +33,22 @@
         <div id="stage" class="stage" role="img" aria-label="Il bouquet di oggi"></div>
         <p id="stage-fallback" class="fallback" data-i18n="stage.fallback" hidden>Il tuo dispositivo non mostra il 3D, ma il bouquet di oggi c’è lo stesso.</p>
       </div>
+      <div id="style-switch" class="segmented style-switch" role="radiogroup" aria-label="Stile dei fiori" data-i18n-aria="prefs.style">
+        <label><input type="radio" name="today-style" value="fotografico"><span data-i18n="style.foto">Foto</span></label>
+        <label><input type="radio" name="today-style" value="acquerello"><span data-i18n="style.acquerello">Acquerello</span></label>
+        <label><input type="radio" name="today-style" value="3d"><span data-i18n="style.3d">3D</span></label>
+      </div>
+
+      <p id="style-status" class="status style-status" role="status"></p>
 
       <article class="card" aria-labelledby="card-title">
         <h2 id="card-title" class="card-kicker"><span id="card-for">Per te</span> · <span id="card-date"></span></h2>
         <p id="message" class="message"></p>
         <p id="bouquet-desc" class="bouquet-desc"></p>
-        <a id="meaning-link" class="meaning-link" href="#/fiori" data-i18n="card.meaning">Cosa significa?</a>
+        <a id="meaning-link" class="meaning-link" href="#/fiori">
+          <span data-i18n="card.meaning">Cosa significa?</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
         <div class="card-foot">
           <span class="sign" data-i18n="card.sign">— con affetto</span>
           <button id="share" class="icon-btn" type="button" aria-label="Condividi il messaggio" data-i18n-aria="share.aria">
@@ -48,6 +58,7 @@
         <a id="invite" class="invite" href="#/preferenze" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
           <span id="invite-text"></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
         </a>
       </article>
 
@@ -97,10 +108,11 @@
         <fieldset class="group">
           <legend class="kicker" data-i18n="prefs.style">Stile dei fiori</legend>
           <div class="segmented" id="style-list">
-            <label><input type="radio" name="style" value="realistico"><span data-i18n="style.realistico">Realistico</span></label>
-            <label><input type="radio" name="style" value="3d"><span data-i18n="style.3d">3D interattivo</span></label>
+            <label><input type="radio" name="style" value="fotografico"><span data-i18n="style.fotografico">Fotografico</span></label>
+            <label><input type="radio" name="style" value="acquerello"><span data-i18n="style.acquerello">Acquerello</span></label>
+            <label><input type="radio" name="style" value="3d"><span data-i18n="style.3d">3D</span></label>
           </div>
-          <p class="hint" data-i18n="prefs.styleHint">Realistico: fiori fotografici, più leggero. 3D: puoi ruotare il bouquet col dito.</p>
+          <p class="hint" data-i18n="prefs.styleHint">Fotografico: fiori come dal vivo, in carta kraft. Acquerello: inchiostro e colore, in carta crema. 3D: puoi ruotare il bouquet col dito.</p>
         </fieldset>
 
         <fieldset class="group">

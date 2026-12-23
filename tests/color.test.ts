@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chroma, deltaE, hexToLab } from '../shared/color';
 import { FLOWER_COLORS, FLOWER_TYPES, MIN_RIBBON_DELTA, MIN_WRAP_DELTA, WRAPS, colorHex, composeBouquet, type FlowerColor, type FlowerType } from '../shared/flowers';
+import { KRAFT } from '../scripts/sprites/catalogue.mjs';
 
 describe('colour distance', () => {
   it('converts sRGB hex to CIE Lab', () => {
@@ -51,6 +52,13 @@ describe('bouquet wrap and ribbon contrast', () => {
         if (best >= MIN_WRAP_DELTA) expect(wrapGap(b.wrap, colors)).toBeGreaterThanOrEqual(MIN_WRAP_DELTA);
         else expect(wrapGap(b.wrap, colors)).toBe(best);
       }
+    }
+  });
+  it('the papers are those of the drawn styles: kraft, or cream for flowers too close to kraft', () => {
+    expect(WRAPS).toEqual([KRAFT.outside, '#F3E6D3']);
+    for (const prefs of SELECTIONS) for (const day of DAYS) {
+      const b = composeBouquet(prefs, day);
+      if (wrapGap(KRAFT.outside, b.stems.map((s) => s.color)) >= MIN_WRAP_DELTA) expect(b.wrap).toBe(KRAFT.outside);
     }
   });
   it('a cream bouquet never sits on cream paper', () => {

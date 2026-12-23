@@ -1,17 +1,34 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Bouquet } from '../../shared/flowers';
-import { createRng } from '../../shared/random';
-import { easeOutBack, placeHead } from './composition';
-import { buildHead, createMaterials, leafGeometry, type Materials } from './flowers3d';
+import { easeOutBack, type Vec3 } from './composition';
+import { FOOT, headMesh, moundMesh, petalPalette, ribbonMesh, sprigMesh, wrapMesh, wrapRadius } from './flowerMesh';
+import { contactShadow, setPalettes, surfaceMaterial, toGeometry } from './flowers3d';
+import { DOME, FOV, VIEW, aimAt, frameBouquet, layoutBouquet3D, type Head3D, type Layout3D } from './layout3d';
+import type { Rect } from './sprites';
 import type { BouquetView } from './view';
 
 export type { BouquetView };
 
+const RAD = Math.PI / 180;
+/** The dome as the shading sees it: out to the faces of the flowers. */
+const SHADED_DOME = { y: DOME.y, side: DOME.side + 0.06, up: DOME.up + 0.06 };
 
-/** Returns null when WebGL is unavailable, so the caller can show a fallback. */
-export function createBouquetView(container: HTMLElement): BouquetView | null {
+function createMaterials() {
+  return {
+    petal: surfaceMaterial({ thin: 0.75, gloss: 0, velvet: 0.5, inDome: true }, SHADED_DOME, true),
+    leaf: surfaceMaterial({ thin: 0.6, gloss: 0.05, velvet: 0.1, inDome: true }, SHADED_DOME, false),
+    paper: surfaceMaterial({ thin: 0.12, gloss: 0, velvet: 0, inDome: false, creased: true }, SHADED_DOME, false),
+    ribbon: surfaceMaterial({ thin: 0.1, gloss: 0.16, velvet: 0.3, inDome: false }, SHADED_DOME, false),
+  };
+}
+type Materials = ReturnType<typeof createMaterials>;
+
+/**
+ * The bouquet in three.js, to be turned with a finger. `text` are the elements it must leave readable.
+ * Returns null when WebGL is unavailable, so the caller can show a fallback.
+ */
+export function createBouquetView(container: HTMLElement, text: readonly HTMLElement[]): BouquetView | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -24,216 +41,236 @@ export function createBouquetView(container: HTMLElement): BouquetView | null {
   // a lower resolution and frame rate instead of freezing the whole page.
   const software = isSoftwareRenderer(renderer);
   renderer.setPixelRatio(software ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-  const minFrameMs = software ? 1000 / 20 : 0;
   // Neutral (Khronos PBR) tone mapping keeps saturated petal colours true; ACES bleached reds to pink.
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.45;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.domElement.setAttribute('aria-hidden', 'true');
-  container.appendChild(renderer.domElement);
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false; // light and flowers stand still: drawn when they change
+  const canvas = renderer.domElement;
+  canvas.setAttribute('aria-hidden', 'true');
+  container.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTexture;
-  scene.environmentIntensity = 0.35;
+  // Window light from the upper left, a weak one from the other side, and the glow of a bright room.
+  const key = new THREE.DirectionalLight('#fffaf2', 3.3);
+  key.position.set(-3, DOME.y + 3.8, 5);
+  key.target.position.set(0, DOME.y, 0);
+  key.castShadow = true;
+  key.shadow.mapSize.setScalar(software ? 512 : 1024);
+  Object.assign(key.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 3, far: 11 });
+  key.shadow.radius = 3;
+  key.shadow.normalBias = 0.03;
+  key.shadow.intensity = 0.8;
+  const fill = new THREE.DirectionalLight('#eaf0ff', 0.7);
+  fill.position.set(4, DOME.y + 1, -2.5);
+  scene.add(key, key.target, fill, new THREE.HemisphereLight('#ffffff', '#efdcd2', 2.7));
 
-  const key = new THREE.DirectionalLight('#fff8ee', 1.6);
-  key.position.set(-2.5, 4, 3);
-  scene.add(key);
-  const rim = new THREE.DirectionalLight('#ffffff', 0.7);
-  rim.position.set(3, 2, -3);
-  scene.add(rim);
-  // Neutral fill: a green or blue tint here turned warm petals muddy.
-  scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2cc', 1.1));
-
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-  camera.position.set(0, 0.9, 5.4);
-
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 0.35, 0);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 40);
+  const controls = new OrbitControls(camera, canvas);
+  canvas.style.touchAction = 'pan-y'; // a vertical swipe scrolls the page, a sideways one turns the bouquet
   controls.enableZoom = false;
   controls.enablePan = false;
   controls.enableDamping = true;
-  controls.minPolarAngle = Math.PI * 0.28;
-  controls.maxPolarAngle = Math.PI * 0.58;
+  controls.minPolarAngle = VIEW.from * RAD;
+  controls.maxPolarAngle = VIEW.to * RAD;
   controls.autoRotate = !reducedMotion;
   controls.autoRotateSpeed = 0.7;
-  controls.update();
+  let held = false;
+  controls.addEventListener('start', () => (held = true));
+  controls.addEventListener('end', () => (held = false));
 
   const materials = createMaterials();
-  let root: THREE.Group | null = null;
-  let heads: THREE.Object3D[] = [];
+  let scenery: Scenery | null = null;
   let startedAt = 0;
+  /** The flowers have reached their place: from here on only the camera moves. */
+  let settled = false;
 
+  let stageHeight = 0;
+
+  /** Text over the stage, in canvas coordinates, with a little air around it. */
+  const textAreas = (): Rect[] => {
+    const box = container.getBoundingClientRect();
+    return text.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left - box.left - 6, top: r.top - box.top - 4, right: r.right - box.left + 6, bottom: r.bottom - box.top + 4 };
+    });
+  };
+  const frameCamera = () => {
+    const [w, h] = [container.clientWidth, container.clientHeight];
+    if (!scenery || w < 2 || h < 2) return; // the Today tab is hidden
+    const distance = frameBouquet(scenery.layout, w, h, textAreas());
+    // Keep the angle the user turned the bouquet to.
+    const from = camera.position.clone().sub(controls.target);
+    const angle = from.lengthSq() > 0 ? new THREE.Spherical().setFromVector3(from) : new THREE.Spherical(1, VIEW.rest * RAD, 0);
+    controls.target.set(0, 0, 0);
+    camera.position.setFromSpherical(angle.set(distance, angle.phi, angle.theta));
+    keepFootDown();
+  };
+  /** Raises or lowers the camera, whatever its angle, so that the bouquet stands at the bottom of the stage. */
+  const keepFootDown = () => {
+    const offset = camera.position.clone().sub(controls.target);
+    controls.target.y = aimAt(offset.length(), new THREE.Spherical().setFromVector3(offset).phi / RAD, stageHeight);
+    camera.position.copy(offset).add(controls.target);
+  };
+  let measured = '';
   const resize = () => {
-    const w = container.clientWidth || 1;
-    const h = container.clientHeight || 1;
+    const [w, h] = [container.clientWidth, container.clientHeight];
+    const now = JSON.stringify([w, h, textAreas()]);
+    if (w < 2 || h < 2 || now === measured) return;
+    measured = now;
+    stageHeight = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    frameCamera();
+    frame(performance.now(), true); // no empty canvas until the next frame
   };
+  // The text too: the date gets wider when its web font arrives.
   const observer = new ResizeObserver(resize);
-  observer.observe(container);
-  resize();
+  for (const el of [container, ...text]) observer.observe(el);
 
-  const clock = new THREE.Clock();
   let lastFrame = -Infinity;
-  const frame = (now: number) => {
-    if (now - lastFrame < minFrameMs) return;
+  /** Slow turning looks the same at 30 frames a second and spares the battery; fingers get every frame. */
+  const pace = () => (software ? 1000 / 20 : held || !settled ? 0 : 1000 / 31);
+  function frame(now: number, force = false): void {
+    if (!scenery || (!force && now - lastFrame < pace())) return;
     lastFrame = now;
-    const elapsed = clock.getElapsedTime();
-    if (root) {
-      const t = reducedMotion ? 1 : (elapsed - startedAt) / 1.3;
-      const s = easeOutBack(t);
-      root.scale.setScalar(Math.max(0.001, s));
-      root.position.y = (1 - Math.min(1, Math.max(0, t))) * -0.9;
-      heads.forEach((head, i) => {
-        const ht = reducedMotion ? 1 : (elapsed - startedAt - 0.35 - i * 0.07) / 0.8;
-        head.scale.setScalar(Math.max(0.001, easeOutBack(ht)) * (head.userData.size as number));
-      });
-      if (!reducedMotion) root.rotation.z = Math.sin(elapsed * 0.6) * 0.015;
+    const elapsed = reducedMotion ? Infinity : (now - startedAt) / 1000;
+    if (!settled) {
+      settled = scenery.grow(elapsed);
+      if (settled || !software) renderer.shadowMap.needsUpdate = true;
     }
     controls.update();
+    keepFootDown();
+    // A gentle sway: the camera leans, so the shadows stay true.
+    if (!reducedMotion) camera.rotateZ(Math.sin(now * 0.0006) * 0.012);
     renderer.render(scene, camera);
-  };
+  }
   let active = true;
-  renderer.setAnimationLoop(frame);
+  renderer.setAnimationLoop((now) => frame(now));
 
   return {
     show(bouquet) {
-      if (root) disposeTree(root);
-      const built = buildBouquet(bouquet, materials);
-      root = built.root;
-      heads = built.heads;
-      scene.add(root);
-      startedAt = clock.getElapsedTime();
+      scenery?.dispose();
+      scenery = buildScenery(bouquet, materials);
+      scene.add(scenery.root);
+      settled = false;
+      startedAt = performance.now();
+      renderer.shadowMap.needsUpdate = true; // even without a GPU: the first picture needs a shadow map to read
+      measured = '';
+      resize();
     },
     setActive(next) {
       if (next === active) return;
       active = next;
-      renderer.setAnimationLoop(next ? frame : null);
+      renderer.setAnimationLoop(next ? (now) => frame(now) : null);
     },
     dispose() {
       renderer.setAnimationLoop(null);
       observer.disconnect();
       controls.dispose();
-      if (root) disposeTree(root);
-      envTexture.dispose();
-      pmrem.dispose();
+      scenery?.dispose();
+      for (const m of Object.values(materials)) m.dispose();
+      key.dispose();
       renderer.dispose();
-      renderer.domElement.remove();
+      canvas.remove();
     },
   };
 }
 
-function buildBouquet(bouquet: Bouquet, m: Materials): { root: THREE.Group; heads: THREE.Object3D[] } {
+/** Everything of one bouquet, in as few draw calls as it has different meshes. */
+interface Scenery {
+  root: THREE.Group;
+  layout: Layout3D;
+  /** Places everything as it is `elapsed` seconds into the entrance; true once it is over. */
+  grow(elapsed: number): boolean;
+  dispose(): void;
+}
+
+/** Splits the items by key: each group is one mesh, drawn once with an instance per item. */
+function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]);
+  return [...groups.values()];
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+function placement(position: Vec3, direction: Vec3, spin: number, size: number): { at: THREE.Vector3; turn: THREE.Quaternion; size: number } {
+  const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...direction));
+  return { at: new THREE.Vector3(...position), turn: turn.multiply(new THREE.Quaternion().setFromAxisAngle(UP, spin)), size };
+}
+
+function buildScenery(bouquet: Bouquet, m: Materials): Scenery {
+  const layout = layoutBouquet3D(bouquet);
   const root = new THREE.Group();
-  const heads: THREE.Object3D[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
+  const owned: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(x: T): T => (owned.push(x), x);
 
-  // Draw the top flowers last so the entrance blooms from the edges inward.
-  const order = bouquet.stems.map((s, i) => ({ s, i })).sort((a, b) => a.s.elevation - b.s.elevation);
-  for (const { s } of order) {
-    const place = placeHead(s);
-    const rng = createRng(s.seed ^ 0x9e3779b9);
+  const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number) => {
+    const mesh = keep(new THREE.InstancedMesh(geometry, material, count));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false; // its bounds change while the flowers open
+    root.add(mesh);
+    return mesh;
+  };
+  const single = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+    return mesh;
+  };
 
-    const curve = new THREE.CatmullRomCurve3(place.stem.map((p) => new THREE.Vector3(...p)));
-    root.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, s.type === 'lavanda' ? 0.008 : 0.013, 6), m.stem));
-
-    if (rng() < 0.6) {
-      const at = curve.getPoint(0.55 + rng() * 0.25);
-      const leaf = new THREE.Mesh(leafGeometry(rng), m.leaf);
-      leaf.position.copy(at);
-      leaf.rotation.order = 'YXZ';
-      leaf.rotation.y = Math.atan2(at.x, at.z) + (rng() - 0.5) * 0.6;
-      leaf.rotation.x = (55 + rng() * 25) * (Math.PI / 180);
-      root.add(leaf);
-    }
-
-    const head = buildHead(s.type, s.color, s.seed, m);
-    head.position.set(...place.position);
-    head.quaternion.setFromUnitVectors(up, new THREE.Vector3(...place.direction));
-    head.rotateY(rng() * Math.PI * 2);
-    const size = (s.type === 'lavanda' ? 1.5 : s.type === 'girasole' || s.type === 'peonia' ? 1.75 : 2.0) * s.scale;
-    head.userData.size = size;
-    head.scale.setScalar(0.001);
-    root.add(head);
-    heads.push(head);
-  }
-
-  // A collar of foliage over the paper rim, like a florist's greenery.
-  const leafRng = createRng(bouquet.stems.reduce((h, s) => (h ^ s.seed) >>> 0, 0x5bd1e995));
-  const collar = 16;
-  for (let i = 0; i < collar; i++) {
-    const a = (i / collar) * Math.PI * 2 + leafRng() * 0.2;
-    const leaf = new THREE.Mesh(leafGeometry(leafRng), m.leaf);
-    leaf.position.set(Math.sin(a) * 0.5, 0.22 + leafRng() * 0.12, Math.cos(a) * 0.5);
-    leaf.rotation.order = 'YXZ';
-    leaf.rotation.y = a + (leafRng() - 0.5) * 0.4;
-    leaf.rotation.x = (35 + leafRng() * 30) * (Math.PI / 180);
-    leaf.scale.setScalar(1.5 + leafRng() * 0.5);
-    root.add(leaf);
-  }
-
-  root.add(buildWrap(bouquet.wrap, bouquet.ribbon, m));
-  return { root, heads };
-}
-
-/** Pleated paper cone plus a ribbon bow at the tie point. */
-function buildWrap(paperHex: string, ribbonHex: string, m: Materials): THREE.Group {
-  const wrap = new THREE.Group();
-  const top = 0.25;
-  const bottom = -1.15;
-  const rTop = 0.78;
-  const rBottom = 0.1;
-  const geo = new THREE.CylinderGeometry(rTop, rBottom, top - bottom, 72, 10, true);
-  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const a = Math.atan2(z, x);
-    const k = (y + (top - bottom) / 2) / (top - bottom); // 0 bottom .. 1 top
-    const pleat = 1 + 0.07 * k * Math.sin(a * 9);
-    pos.setXYZ(i, x * pleat, y + k * k * 0.12 * Math.sin(a * 3 + 1), z * pleat);
-  }
-  geo.computeVertexNormals();
-  const paper = new THREE.MeshStandardMaterial({ color: paperHex, roughness: 0.92, side: THREE.DoubleSide });
-  const cone = new THREE.Mesh(geo, paper);
-  cone.position.y = (top + bottom) / 2;
-  wrap.add(cone);
-
-  const tieY = -0.42;
-  const k = (tieY - bottom) / (top - bottom);
-  const tieR = (rBottom + (rTop - rBottom) * k) * 1.03;
-  const ribbon = m.plain(ribbonHex, 0.45);
-  const band = new THREE.Mesh(new THREE.TorusGeometry(tieR, 0.028, 10, 64), ribbon);
-  band.rotation.x = Math.PI / 2;
-  band.position.y = tieY;
-  wrap.add(band);
-  for (const side of [-1, 1]) {
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 10, 32), ribbon);
-    loop.scale.set(1.3, 0.75, 1);
-    loop.position.set(side * 0.1, tieY + 0.02, tieR + 0.02);
-    loop.rotation.z = side * 0.35;
-    wrap.add(loop);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.008), ribbon);
-    tail.position.set(side * 0.06, tieY - 0.14, tieR + 0.03);
-    tail.rotation.z = side * 0.25;
-    wrap.add(tail);
-  }
-  wrap.userData.ownMaterial = paper;
-  return wrap;
-}
-
-/** Frees geometry and the per-bouquet paper; shared materials stay cached for the next bouquet. */
-function disposeTree(root: THREE.Object3D): void {
-  root.removeFromParent();
-  root.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.geometry.dispose();
-    if (o.userData.ownMaterial instanceof THREE.Material) o.userData.ownMaterial.dispose();
+  const kinds = groupBy(layout.heads, (h) => `${h.type}-${h.variant}`);
+  const flowers = kinds.map((heads) => {
+    const { type, variant } = heads[0] as Head3D;
+    const geometry = keep(toGeometry(headMesh(type, variant)));
+    setPalettes(geometry, heads.map((h) => petalPalette(h.type, h.color)));
+    return { mesh: instanced(geometry, m.petal, heads.length), items: heads.map((h) => ({ ...placement(h.position, h.direction, h.spin, h.size), order: h.order })) };
   });
+  for (const sprigs of groupBy(layout.sprigs, (s) => `${s.kind}-${s.variant}`)) {
+    const { kind, variant } = sprigs[0]!;
+    const mesh = instanced(keep(toGeometry(sprigMesh(kind, variant))), m.leaf, sprigs.length);
+    sprigs.forEach((s, i) => {
+      const { at, turn, size } = placement(s.position, s.direction, s.spin, s.length);
+      mesh.setMatrixAt(i, new THREE.Matrix4().compose(at, turn, new THREE.Vector3().setScalar(size)));
+    });
+  }
+  const mound = single(keep(toGeometry(moundMesh())), m.leaf);
+  mound.position.y = DOME.y;
+  mound.scale.set(DOME.side * 0.72, DOME.up * 0.72, DOME.side * 0.72);
+  single(keep(toGeometry(wrapMesh(bouquet.wrap))), m.paper).receiveShadow = false; // its shading is baked
+  single(keep(toGeometry(ribbonMesh(bouquet.ribbon))), m.ribbon);
+  const spot = contactShadow(wrapRadius(FOOT) * 1.4);
+  spot.position.y = FOOT;
+  root.add(spot);
+  owned.push(spot.geometry, spot.material as THREE.Material);
+
+  const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  return {
+    root,
+    layout,
+    grow(elapsed) {
+      const t = elapsed / 1.3;
+      root.scale.setScalar(Math.max(0.001, easeOutBack(t)));
+      root.position.y = (1 - Math.min(1, Math.max(0, t))) * -0.6;
+      let last = 0;
+      for (const { mesh, items } of flowers) {
+        items.forEach((f, i) => {
+          const at = 0.35 + f.order * 0.045;
+          last = Math.max(last, at + 0.8);
+          mesh.setMatrixAt(i, matrix.compose(f.at, f.turn, scale.setScalar(Math.max(0.001, easeOutBack((elapsed - at) / 0.8)) * f.size)));
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      return elapsed >= last;
+    },
+    dispose() {
+      root.removeFromParent();
+      for (const x of owned) x.dispose();
+    },
+  };
 }
 
 function isSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
