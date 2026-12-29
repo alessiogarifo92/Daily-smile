@@ -13,6 +13,7 @@ import type { BouquetView } from './view';
 import { flowerIcon } from './flowerIcons';
 import { loadPreferences, savePreferences, type FlowerStyle, type Preferences } from './prefs';
 import { PushError, disablePush, enablePush, pushSupport } from './push';
+import { initShareApp } from './shareApp';
 import { cleanDigits, hourComplete, partsToTime, shiftTime, timeToParts } from './timeInput';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -33,6 +34,7 @@ let viewRequest = 0;
 let shownKey = '';
 /** Preferences changed while the Today tab was hidden: redraw it when it comes back. */
 let todayStale = false;
+const shareApp = initShareApp({ storage, lang: () => lang, today: todayKey, onToday: () => currentTab() === 'oggi' });
 
 /** The day whose gift is on display: it changes at local midnight; the notification only reminds. */
 function todayKey(): string {
@@ -55,6 +57,7 @@ function applyLanguage(): void {
     if (caption) caption.textContent = name;
   });
   $('version').textContent = t(lang, 'prefs.version', { v: __APP_VERSION__ });
+  shareApp.translate();
   renderPreview();
   renderMeanings();
   pushHint();
@@ -213,6 +216,7 @@ function route(): void {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  shareApp.route();
   if (tab === 'oggi' && todayStale) {
     todayStale = false;
     renderToday(true);

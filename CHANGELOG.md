@@ -2,6 +2,12 @@
 
 One section per version (`X.Y.Z`: breaking change, new feature, fix), newest first. The release workflow publishes a section as the notes of its GitHub release.
 
+## 1.2.0
+
+### New in this version
+- **Share Daily Smile**, at the top of Preferences: a full-screen QR code to show to somebody, the phone's own share menu, and the link to copy.
+- Now and then, once you have read the message of the day, a small card on Today suggests giving Daily Smile to someone. It comes at most once a week and four times in all, and never again after you share the app or dismiss the card twice.
+
 ## 1.1.0
 
 ### New in this version
