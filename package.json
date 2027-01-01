@@ -1,7 +1,7 @@
 {
   "name": "daily-smile",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,6 +19,7 @@
     "@block65/webcrypto-web-push": "^2.0.0",
     "@fontsource/caveat": "^5.3.0",
     "@fontsource/karla": "^5.3.0",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.186.1"
   },
   "devDependencies": {
@@ -27,6 +28,7 @@
     "@types/node": "^22.20.5",
     "@types/three": "^0.186.0",
     "@vitest/coverage-v8": "^5.0.3",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3",

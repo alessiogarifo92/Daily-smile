@@ -65,10 +65,33 @@
       <p id="next" class="next" hidden></p>
     </main>
 
+    <!-- Shares the app, not the message: a different icon, words and place from #share. -->
+    <div id="share-card-slot">
+      <aside id="share-card" class="share-card" aria-labelledby="share-card-title" hidden>
+        <div id="share-card-qr" class="share-card-qr" aria-hidden="true"></div>
+        <div class="share-card-text">
+          <h2 id="share-card-title" data-i18n="app.cardTitle">Ti ha fatto sorridere?</h2>
+          <p data-i18n="app.cardText">Regala Daily Smile a qualcuno.</p>
+          <button id="share-card-open" class="share-card-open" type="button" aria-label="Condividi Daily Smile" data-i18n-aria="app.share">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14v2.5M14 20h2.5M20 14h-2.5v2.5H20V20"/></svg>
+            <span data-i18n="app.action">Condividi</span>
+          </button>
+        </div>
+        <button id="share-card-close" class="share-card-close" type="button" aria-label="Non ora" data-i18n-aria="app.notNow">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </aside>
+    </div>
+
     <main id="view-preferenze" class="view" aria-labelledby="prefs-title" hidden>
       <header class="top">
         <h1 id="prefs-title" class="prefs-title" data-i18n="prefs.title">Come ti piace il bouquet?</h1>
       </header>
+      <button id="share-row" class="share-row" type="button">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14v2.5M14 20h2.5M20 14h-2.5v2.5H20V20"/></svg>
+        <span class="share-row-text"><span class="share-row-title" data-i18n="app.share">Condividi Daily Smile</span><span class="share-row-hint" data-i18n="app.rowHint">Codice QR o link</span></span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
       <form id="prefs" class="prefs" novalidate>
         <section class="panel time-panel">
           <span class="kicker" id="time-label" data-i18n="prefs.time">Arriva ogni giorno alle</span>
@@ -158,6 +181,29 @@
       <a href="#/preferenze" data-tab="preferenze" data-i18n="nav.prefs">Preferenze</a>
     </nav>
   </div>
+
+  <dialog id="share-app" class="share-app" data-look="full" aria-label="Condividi Daily Smile" data-i18n-aria="app.share">
+    <div class="share-body">
+      <button id="share-close" class="share-close" type="button" aria-label="Chiudi" data-i18n-aria="app.close">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <h2 id="share-app-title" class="share-title"></h2>
+      <div id="share-qr" class="share-qr" role="img" aria-label="Codice QR" data-i18n-aria="app.qr"></div>
+      <div id="share-scan" class="share-scan">
+        <p data-i18n="app.scan">Inquadra con la fotocamera</p>
+        <p id="share-address" class="share-address"></p>
+      </div>
+      <div class="share-actions">
+        <div role="status"><span id="share-copied" class="share-copied"></span><span id="share-failed" class="share-failed"></span></div>
+        <p id="share-link" class="share-link" hidden></p>
+        <button id="share-send" class="share-btn main" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>
+          <span data-i18n="app.action">Condividi</span>
+        </button>
+        <button id="share-copy" class="share-btn" type="button"></button>
+      </div>
+    </div>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

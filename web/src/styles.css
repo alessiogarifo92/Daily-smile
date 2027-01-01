@@ -20,6 +20,7 @@
 
 /* Phase of the day: set on <html data-phase="..."> from the clock or the user's override. */
 :root[data-phase='mattina'] {
+  --share-line: var(--sign);
   --bg: #f7eee4;
   --surface: #ffffff;
   --ink: #2a2440;
@@ -28,6 +29,7 @@
   --card-shadow: 0 18px 40px rgb(42 36 64 / 0.12);
 }
 :root[data-phase='pomeriggio'] {
+  --share-line: var(--sign);
   --bg: #f2e2d2;
   --surface: #fff9f3;
   --ink: #2a2440;
@@ -36,6 +38,7 @@
   --card-shadow: 0 18px 40px rgb(42 36 64 / 0.14);
 }
 :root[data-phase='sera'] {
+  --share-line: #f0a0b8;
   --bg: #3b2f5c;
   --surface: #4a3d70;
   --ink: #fbefe6;
@@ -46,6 +49,7 @@
   color-scheme: dark;
 }
 :root[data-phase='notte'] {
+  --share-line: #f0a0b8;
   --bg: #1f2340;
   --surface: #2c3158;
   --ink: #fbefe6;
@@ -318,6 +322,118 @@ body {
   background: var(--coral); color: var(--on-coral); font: 700 17px 'Karla', sans-serif;
 }
 
+/* ---- Sharing the app ---- */
+.share-row {
+  display: flex; align-items: center; gap: 14px; min-height: 64px; margin-top: 20px; padding: 10px 16px;
+  border: 1.5px solid var(--share-line); border-radius: var(--radius); background: var(--surface); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.share-row svg { flex: none; }
+.share-row svg:last-child { margin-left: auto; color: var(--share-line); }
+.share-row-text { display: flex; flex-direction: column; gap: 2px; }
+.share-row-title { font-weight: 700; font-size: 17px; }
+.share-row-hint { font-size: 14px; color: var(--muted); }
+
+/* As light as the lines around it. */
+.share-row svg:first-child { width: 28px; height: 28px; stroke-width: 1.7; }
+
+/* The card on Today takes its own room at the end of the page, above the space kept for the tab bar. */
+.share-card {
+  position: relative; display: flex; align-items: center; gap: 12px; padding: 12px;
+  margin: calc(14px - 70px - env(safe-area-inset-bottom)) 0 calc(82px + env(safe-area-inset-bottom));
+  border: 1.5px solid var(--sign); border-radius: var(--radius); background: var(--paper); color: var(--paper-ink);
+  animation: share-card-in 0.4s both var(--ease-out);
+}
+.share-card[hidden] { display: none; }
+@keyframes share-card-in { from { transform: translateY(16px); opacity: 0; } }
+.share-card-qr { flex: none; width: 96px; border-radius: 10px; overflow: hidden; }
+.share-card-qr svg, .share-qr svg { display: block; width: 100%; height: 100%; }
+.share-card-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.share-card h2 { margin: 0; padding-right: 32px; font-family: 'Caveat', cursive; font-weight: 700; font-size: 24px; line-height: 1; }
+.share-card p { margin: 0; font-size: 14px; color: var(--paper-muted); }
+.share-card-open {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px; padding: 0 16px;
+  border: none; border-radius: 14px; background: var(--sign); color: #fff; font: 700 15px 'Karla', sans-serif; cursor: pointer;
+}
+.share-card-close {
+  position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: none; background: none; color: var(--paper-muted); cursor: pointer;
+}
+/* The title stays on one line on narrower phones. */
+@media (max-width: 389px) { .share-card-qr { width: 88px; } .share-card h2 { padding-right: 28px; font-size: 22px; } }
+
+.share-app { width: 100%; max-width: none; border: none; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
+.share-app[data-look='full'] { height: 100dvh; max-height: none; margin: 0; background: var(--sign); color: #fff; }
+.share-app[data-look='full'][open] { animation: share-fade 0.18s both ease-out; }
+.share-app[data-look='sheet'] {
+  max-width: 480px; max-height: calc(100dvh - 20px); margin: auto auto 0; border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--paper); color: var(--paper-ink);
+}
+.share-app[data-look='sheet'][open] { animation: share-up 0.28s both var(--ease-out); }
+.share-app::backdrop { background: rgb(20 16 34 / 0.55); animation: share-fade 0.2s both ease-out; }
+@keyframes share-fade { from { opacity: 0; } }
+@keyframes share-up { from { transform: translateY(100%); } }
+html:has(.share-app[open]) { overflow: hidden; }
+
+.share-body {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center;
+  padding: calc(56px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+[data-look='full'] .share-body { min-height: 100%; }
+[data-look='sheet'] .share-body { padding-top: 38px; gap: 12px; }
+.share-title { margin: 0; font-family: 'Caveat', cursive; font-weight: 700; font-size: 40px; line-height: 1; }
+[data-look='full'] .share-title { margin: max(0px, (100dvh - 620px) / 4) 0 min(12px, max(0px, 100dvh - 568px)); }
+[data-look='sheet'] .share-title { font-size: 28px; }
+/* White whatever the theme: many readers do not take a light code on dark. The corners cut only the quiet zone. */
+.share-qr { flex: none; width: min(100%, 300px, max(180px, 100dvh - 400px)); aspect-ratio: 1; overflow: hidden; border-radius: var(--radius); background: #fff; }
+[data-look='sheet'] .share-qr { width: min(100%, 220px, max(180px, 100dvh - 330px)); border-radius: 12px; }
+.share-scan p { margin: 0; font-size: 16px; }
+.share-scan .share-address { margin-top: 4px; font-size: 14px; font-weight: 700; }
+[data-look='sheet'] .share-scan p { font-size: 14px; color: var(--paper-muted); }
+[data-look='sheet'] .share-scan .share-address { color: var(--paper-ink); }
+.share-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 440px; margin-top: auto; }
+.share-copied { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.share-failed { display: block; font-size: 15px; text-wrap: balance; }
+.share-link { margin: -6px 0 2px; font-weight: 700; font-size: 15px; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.share-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px;
+  border: 1.5px solid; border-radius: 14px; background: none; color: inherit; font: 700 17px 'Karla', sans-serif; cursor: pointer;
+}
+[data-look='full'] .share-btn { border-color: rgb(255 255 255 / 0.7); }
+[data-look='full'] .share-btn.main { border-color: #fff; background: #fff; color: var(--sign); }
+[data-look='sheet'] .share-btn { border-color: color-mix(in srgb, var(--paper-ink) 50%, var(--paper)); }
+[data-look='sheet'] .share-btn.main { border-color: var(--sign); background: var(--sign); color: #fff; }
+.share-btn[hidden] { display: none; }
+.share-close {
+  position: absolute; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); width: 48px; height: 48px;
+  display: grid; place-items: center; padding: 0; border: none; border-radius: 14px; background: none; color: inherit; cursor: pointer;
+}
+/* On the sheet: a handle, to tap or drag down. */
+[data-look='sheet'] .share-close { inset: 0 0 auto; width: 120px; height: 44px; margin: 0 auto; place-items: start center; touch-action: none; }
+[data-look='sheet'] .share-close::before { content: ''; width: 40px; height: 4px; margin-top: 12px; border-radius: 2px; background: color-mix(in srgb, var(--paper-ink) 40%, var(--paper)); }
+[data-look='sheet'] .share-close svg { display: none; }
+[data-look="full"] button:focus-visible { outline-color: #fff; }
+
+/* A large screen: the buttons stay with the code, as wide as it is. */
+@media (min-width: 600px) and (min-height: 561px) {
+  .share-app[data-look='full'] .share-title { margin: auto 0 12px; }
+  .share-app[data-look='full'] .share-actions { max-width: 300px; margin: 16px 0 auto; }
+}
+/* A phone on its side: the code on the left, the rest beside it. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .share-app .share-body {
+    display: grid; grid-template: 1fr auto auto auto 1fr / auto minmax(0, 340px); justify-content: center; gap: 0 32px; text-align: left;
+    padding: 16px max(60px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(60px, env(safe-area-inset-left));
+  }
+  .share-app .share-title { grid-area: 2 / 2; margin: 0 0 6px; }
+  .share-app .share-qr { grid-area: 1 / 1 / -1 / 1; align-self: center; width: min(40vw, 100dvh - 32px, 340px); }
+  .share-app .share-scan { grid-area: 3 / 2; margin: 0 0 14px; }
+  .share-app .share-actions { grid-area: 4 / 2; margin: 0; }
+  .share-app[data-look='sheet'] { max-width: 720px; }
+  .share-app[data-look='sheet'] .share-body { padding: 36px 32px calc(20px + env(safe-area-inset-bottom)); }
+  .share-app[data-look='sheet'] .share-qr { width: min(40vw, 100dvh - 110px, 240px); }
+}
+
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
   display: flex; justify-content: center; gap: 8px;
@@ -341,18 +457,18 @@ button, a, summary, .segmented span, .flower-card, .style-card, .switch {
   touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 /* Press feedback, shown the moment the finger lands. */
-.primary, .round-btn, .icon-btn, .tabs a, .segmented span, .flower-card, .style-card, .swatch {
+.primary, .round-btn, .icon-btn, .share-row, .share-card-open, .share-btn, .tabs a, .segmented span, .flower-card, .style-card, .swatch {
   transition: transform 120ms var(--ease-out), background-color 0.15s, border-color 0.15s;
 }
-.primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
+.primary:active, .round-btn:active, .icon-btn:active, .share-row:active, .share-card-open:active, .share-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
   transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card { animation: none; }
+  .card, .share-card, .share-app[data-look][open], .share-app::backdrop { animation: none; }
   body, .flower-pic img, .style-pic img { transition: none; }
   /* Feedback without movement. */
-  .primary:active, .round-btn:active, .icon-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
+  .primary:active, .round-btn:active, .icon-btn:active, .share-row:active, .share-card-open:active, .share-btn:active, .tabs a:active, .segmented label:active span, .flower-card:active, .style-card:active, .swatch:active {
     transform: none; opacity: 0.8;
   }
 }
